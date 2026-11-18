@@ -25,7 +25,7 @@ function isRobinson(M::Matrix,diagonal::Bool=true)
 	    issymmetric(M)||error("not symmetric")
 	    for i=1:m #monotonicity columwise
 	    	val=zero(eltype(M))
-	    	for j=i+1:n-1
+	    	for j=i+1:n
 		    if ismissing(M[i,j]) continue
 		    else
 		       c=cmp(val,M[i,j])
