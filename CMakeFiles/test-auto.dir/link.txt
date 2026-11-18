@@ -1,1 +1,0 @@
-/usr/bin/c++ -g "CMakeFiles/test-auto.dir/test/pctree-auto.cpp.o" "CMakeFiles/test-auto.dir/test/bandit_main.cpp.o" "CMakeFiles/test-auto.dir/libraries/bigint/src/bigint.cpp.o" -o test-auto  -Wl,-rpath,/home/dominique/PCTree/pc-tree libPCTree.so.1.0.0 

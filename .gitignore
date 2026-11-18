@@ -1,11 +1,40 @@
+# CMake build trees (always build out of source: cmake -S . -B build)
 build/
-cmake-build-*/
+build-*/
+cmake-build*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+Makefile
+PCTreeConfig.cmake
+PCTreeTargets.cmake
+PQTreeConfig.cmake
+
+# Compiled artifacts
 *.o
 *.so
+*.so.*
 *.dylib
 *.a
-Manifest.toml
-.vscode/
+*.dll
+*.exe
+/tst
+/test-auto
+/test_suite
+pq_tree/tst
 
-#emacs
+# Julia
+Manifest.toml
+
+# Program outputs / scratch
+pq_tree/out/
+vg.tst
+err
+
+# Editors
+.vscode/
 *~
+\#*\#
+.#*

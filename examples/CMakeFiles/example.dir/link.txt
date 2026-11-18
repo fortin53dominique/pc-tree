@@ -1,1 +1,0 @@
-/usr/bin/c++ CMakeFiles/example.dir/pctree.cpp.o -o example  -Wl,-rpath,/home/dominique/PCTree/pc-tree/build-debug /home/dominique/PCTree/pc-tree/build-debug/libPCTree.so 

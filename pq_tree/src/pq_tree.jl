@@ -1,23 +1,23 @@
-__precompile__(false) #could not be precompiled see __init__() comment
-
 module pq_tree
 
-    using Libdl 
-    # function __init__() # would load libpctree too late since libPQTree has to be loaded after libPCTree
-    if !isdefined(pq_tree,:hdlpctree)
-       @warn("load PCTree lib")
-        libpctree=find_library(["libPCTree"],[ENV["PCTree"]*"/build-debug"])
-   	isempty(libpctree) && error("no library PCtree")
-	hdlpctree=dlopen(libpctree,RTLD_GLOBAL) # RTLD_GLOBAL mandatory for undefined references in module PQTree
-	@warn("loaded PCTree lib",hdlpctree)
-    end
     using CxxWrap
-    libpq()=joinpath(ENV["PQTree"],"libPQTree.so")
-    defmod= "define_julia_module_pqtree"
-    println(libpq, " ", defmod)
+    using Libdl
+
+    """
+    Path of the CxxWrap library libPQTree built by pq_tree/CMakeLists.txt.
+    Taken from the environment variable PQTree (directory holding libPQTree)
+    when set, otherwise from the default build directory pq_tree/build.
+    """
+    function libpq()
+        dir = get(ENV, "PQTree", joinpath(@__DIR__, "..", "build"))
+        lib = joinpath(dir, "libPQTree." * Libdl.dlext)
+        isfile(lib) || error("libPQTree not found at $lib: build it with CMake (see README) or set ENV[\"PQTree\"]")
+        return lib
+    end
+    const defmod = "define_julia_module_pqtree"
     import Base: copy, intersect, mark #before loading libpq
-    @wrapmodule libpq defmod
-    println(typeof(CxxWrap.CxxPtr{PQTree}))
+    @wrapmodule(libpq, defmod)
+    __init__() = @initcxx
 
     const FLOAT_PRECISION=1.e-1
     import Base: cmp, iterate, inv

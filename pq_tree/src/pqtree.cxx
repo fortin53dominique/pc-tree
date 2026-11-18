@@ -60,7 +60,7 @@ PQTree::PQTree(string txt, int mark,bool keep_ids,pc_tree::PCTreeNodeArray<strin
 }
 
 pc_tree::PCTreeNodeArray<pc_tree::PCNode*> PQTree::nodeMapping() {
-  return pc_tree::PCTreeNodeArray<pc_tree::PCNode*>((pc_tree::PCTree)*this);
+  return pc_tree::PCTreeNodeArray<pc_tree::PCNode*>(*this); // not (PCTree)*this: a shallow temporary copy
 }
 
 
@@ -106,9 +106,11 @@ PQTree::PQTree(const PQTree& other,pc_tree::PCTreeNodeArray<pc_tree::PCNode*>& n
  * Factory for copy constructor independent of NodeMapping (CxxWrap interface deficient) 
  */
 PQTree PQTree::copy(bool keep_ids) {
-  pc_tree::PCTree pct=*this;
-  pc_tree::PCTreeNodeArray<pc_tree::PCNode*> nodeMapping(pct,nullptr);
-  return PQTree(pct,nodeMapping,dummy,keep_ids);
+  // Deep copy through the PCTree copy constructor with a node mapping.
+  // (PCTree's implicit copy constructor is shallow: the copy shares the nodes of
+  // *this and destroys them when it goes out of scope.)
+  pc_tree::PCTreeNodeArray<pc_tree::PCNode*> nodeMapping(*this,nullptr);
+  return PQTree(*this,nodeMapping,keep_ids); // returned prvalue: no further copy
 }
 
 vector<int> PQTree::currentLeafOrder(bool isrotate) {
@@ -333,9 +335,9 @@ JLCXX_MODULE define_julia_module_pqtree(jlcxx::Module& pq_tree) {
     .method("makeConsecutive", &PQTree::vectorConsecutive)
     .method("getRestrictions",&PQTree::getRestrictions)
     .method("currentLeafOrder", &PQTree::currentLeafOrder)
-    .method("LeafCount", &PQTree::getLeafCount)
-    .method("PNodeCount", &PQTree::getPNodeCount)
-    .method("CNodeCount", &PQTree::getCNodeCount)
+    .method("LeafCount", [](const PQTree& t) { return t.getLeafCount(); }) // the PCNode* subtree argument is not exposed to Julia
+    .method("PNodeCount", [](const PQTree& t) { return t.getPNodeCount(); }) // the PCNode* subtree argument is not exposed to Julia
+    .method("CNodeCount", [](const PQTree& t) { return t.getCNodeCount(); }) // the PCNode* subtree argument is not exposed to Julia
     .method("copy", &PQTree::copy)
     .method("isTrivial", &PQTree::isTrivial)
     .method("indexLeaf", &PQTree::indexLeaf)

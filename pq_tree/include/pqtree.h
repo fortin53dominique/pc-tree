@@ -1,5 +1,6 @@
 #include <pctree/PCTree.h>
 #include <map>
+#include <memory>     // make_unique
 #include <vector>       // std::vector
 #include <iostream>    // cout
 #include <fstream>
@@ -57,6 +58,16 @@ namespace std {
     explicit PQTree(const pc_tree::PCTree& other,pc_tree::PCTreeNodeArray<pc_tree::PCNode*>& nodeMapping,int markinother=-1,bool keep_ids = true);
 
     explicit PQTree(const PQTree& other,pc_tree::PCTreeNodeArray<pc_tree::PCNode*>& nodeMapping,bool keep_ids = true);
+
+    /**
+     * Deep copy (the implicit copy of PCTree is shallow: the copy would share the
+     * nodes of other and destroy them). Used by CxxWrap when a PQTree is returned
+     * by value (copy) or built from another one in Julia (PQTree(other)).
+     */
+    PQTree(const PQTree& other)
+      : PQTree(other, *std::make_unique<pc_tree::PCTreeNodeArray<pc_tree::PCNode*>>(other, nullptr), true) {}
+    // shallow assignment would corrupt both trees: use the copy constructor instead
+    PQTree& operator=(const PQTree&) = delete;
 
     // Destructor is virtual if base class destructor is virtual (~PCTree is virtual)
     /*
