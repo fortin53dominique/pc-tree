@@ -1,1 +1,0 @@
-/usr/bin/c++ -g CMakeFiles/tst.dir/src/PCNode.cpp.o CMakeFiles/tst.dir/src/PCPolarData.cpp.o CMakeFiles/tst.dir/src/PCTree_basic.cpp.o CMakeFiles/tst.dir/src/PCTree_construction.cpp.o CMakeFiles/tst.dir/src/PCTree_intersect.cpp.o CMakeFiles/tst.dir/src/PCTree_restriction.cpp.o CMakeFiles/tst.dir/src/PCTreeForest.cpp.o CMakeFiles/tst.dir/test/tst.cxx.o -o tst 

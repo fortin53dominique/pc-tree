@@ -1,7 +1,0 @@
-[ 25%] Building CXX object CMakeFiles/objlib.dir/src/pqtree.cxx.o
-[ 25%] Built target objlib
-[ 50%] Building CXX object CMakeFiles/tst.dir/test/tst.cxx.o
-[ 75%] Linking CXX executable tst
-[ 75%] Built target tst
-[100%] Linking CXX shared library libPQTree.so
-[100%] Built target PQTree
