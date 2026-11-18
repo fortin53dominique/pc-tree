@@ -59,5 +59,9 @@ isconsecutive(perm, set) = (pos = sort([findfirst(==(x), perm) for x in set]); p
     @testset "Robinson dissimilarities" begin
         @test isRobinson([0 1 2; 1 0 1; 2 1 0])
         @test !isRobinson([0 3 1 4; 3 0 1 2; 1 1 0 1; 4 2 1 0])
+        # violation only in the last column (d(1,3) < d(1,2)): was missed when the loop stopped at n-1
+        @test !isRobinson([0 2 1; 2 0 1; 1 1 0])
+        @test !isRobinson([0 1 2 1; 1 0 1 2; 2 1 0 1; 1 2 1 0])   # circular, not Robinson
+        @test isRobinson([0 1 2 3; 1 0 1 2; 2 1 0 1; 3 2 1 0])
     end
 end
