@@ -5,6 +5,7 @@
 #include <algorithm>    // std::find...
 #include <iostream>    // cout
 #include <variant>
+#include <set>
  
 using namespace std;
 
@@ -34,7 +35,7 @@ PQTree::PQTree(int n) : pc_tree::PCTree(n+1,nullptr) {
     size_t leafindx=leaf->index();
     index2leaf[leafindx]=leaf;
   }
-  cout << indexLeaf("trivial PQTree",false);
+  pqlog() << indexLeaf("trivial PQTree",false);
 }
 /**
    PCtree from string (see PCTree for parsing the string)
@@ -56,7 +57,7 @@ PQTree::PQTree(string txt, int mark,bool keep_ids,pc_tree::PCTreeNodeArray<strin
       dummy=leafindx;
     index2leaf[leafindx]=leafptr;
   }
-  cout << indexLeaf("PQTree from string",false);
+  pqlog() << indexLeaf("PQTree from string",false);
 }
 
 pc_tree::PCTreeNodeArray<pc_tree::PCNode*> PQTree::nodeMapping() {
@@ -72,7 +73,7 @@ pc_tree::PCTreeNodeArray<pc_tree::PCNode*> PQTree::nodeMapping() {
  */
 PQTree::PQTree(const pc_tree::PCTree& other,pc_tree::PCTreeNodeArray<pc_tree::PCNode*>& nodeMapping,int markinother,bool keep_ids)
   : pc_tree::PCTree(other,nodeMapping,keep_ids) {
-  cout << "PCTree to PQTree" << endl;
+  pqlog() << "PCTree to PQTree" << endl;
   int n=getLeafCount();
   assert(n==other.getLeafCount());
   perm.resize(n);
@@ -85,7 +86,7 @@ PQTree::PQTree(const pc_tree::PCTree& other,pc_tree::PCTreeNodeArray<pc_tree::PC
     pc_tree::PCNode *leaf1=nodeMapping[leaf2];
     //pc_tree::PCNode* leaf1ptr=make_shared<pc_tree::PCNode>(leaf1,fake_delete);
     size_t indx1=leaf1->index(),indx2=leaf2->index();
-    //cout << *leaf2 << " --->" << *leaf1 << " ==  " << indx2 << "-->" << indx1 << endl;
+    //pqlog() << *leaf2 << " --->" << *leaf1 << " ==  " << indx2 << "-->" << indx1 << endl;
     index2leaf[indx1]=leaf1; 
     if (indx2==markinother)
       dummy=indx1;
@@ -93,13 +94,13 @@ PQTree::PQTree(const pc_tree::PCTree& other,pc_tree::PCTreeNodeArray<pc_tree::PC
   assert(it1==L1.end());
   assert(dummy>=0);
   assert(checkValid());
-  cout << indexRooted() << " dummy " << dummy <<endl;
+  pqlog() << indexRooted() << " dummy " << dummy <<endl;
 }
   
 
 PQTree::PQTree(const PQTree& other,pc_tree::PCTreeNodeArray<pc_tree::PCNode*>& nodeMapping,bool keep_ids)
   : PQTree((const pc_tree::PCTree &)other,nodeMapping,other.dummy,keep_ids) {
-  cout << "copy PQTree " << indexRooted() << " " << dummy << endl;
+  pqlog() << "copy PQTree " << indexRooted() << " " << dummy << endl;
 }
 
 /**
@@ -139,7 +140,7 @@ bool PQTree::listConsecutive(initializer_list<int> consecutiveLeaves) {
     if (it!=index2leaf.end()) {
       pc_tree::PCNode* leaf=it->second;
       //pc_tree::PCNode* leafptr=make_shared<pc_tree::PCNode>(it->second,fake_delete);
-      //cout << leafindx << " " << *leaf << endl;
+      //pqlog() << leafindx << " " << *leaf << endl;
       consleaves.push_back(leaf);
     }
   }
@@ -159,7 +160,7 @@ bool PQTree::vectorConsecutive(vector<int> consecutiveLeaves) {
     if (it!=index2leaf.end()) {
       pc_tree::PCNode* leaf=it->second;
       //pc_tree::PCNode* leafptr=make_shared<pc_tree::PCNode>(it->second,fake_delete);
-      //cout << leafindx << " " << *leaf << endl;
+      //pqlog() << leafindx << " " << *leaf << endl;
       consleaves.push_back(leaf);
     }
   }
@@ -202,14 +203,14 @@ bool PQTree::isCircularOrder(vector<int> order) const {
     if (it!=index2leaf.end()) {
       pc_tree::PCNode* leaf=it->second;
       //pc_tree::PCNode* leafptr=make_shared<pc_tree::PCNode>(it->second,fake_delete);
-      cout << leafindx << " " << *leaf << endl;
+      pqlog() << leafindx << " " << *leaf << endl;
       leaforder.push_back(leaf);
     }
   }
-  cout << "dummy " << dummy  << endl;
+  pqlog() << "dummy " << dummy  << endl;
   for (auto it=leaforder.begin();it!=leaforder.begin();it++) {
     pc_tree::PCNode* leaf=*it;
-    cout << leaf->index() << "=>" << leaf << endl;
+    pqlog() << leaf->index() << "=>" << leaf << endl;
   }
   return ((pc_tree::PCTree*) this)->isValidOrder(leaforder);
 }
@@ -232,19 +233,19 @@ bool PQTree::checkValid() const {
   for (auto it=L.begin();it!=L.end();it++) {
     pc_tree::PCNode *leaf=*it;
     size_t indx=leaf->index();
-    cout << *leaf << endl;
+    pqlog() << *leaf << endl;
     auto itmap=index2leaf.find(indx);
     bool found=itmap!=index2leaf.end();
     if (found) {
       pc_tree::PCNode *leafmap=itmap->second;
       if (leaf!=leafmap) {
 	pqtvalid=false;
-	cout << "bad leaf index " << indx << endl;
+	pqlog() << "bad leaf index " << indx << endl;
       }
-    } else cout << indx << " not found in indx2leaf" << endl; 
+    } else pqlog() << indx << " not found in indx2leaf" << endl; 
   }
   if (!pqtvalid)
-    cout << indexLeaf("failure\n",true) << endl;
+    pqlog() << indexLeaf("failure\n",true) << endl;
   return pqtvalid;
 }
      
@@ -259,14 +260,14 @@ bool PQTree::inter(const PQTree& other,const vector<int> &otherindices, const ve
   pc_tree::PCTree pct((pc_tree::PCTree&)other,other2pct,true); //pct modified by intersect
   pc_tree::PCTreeNodeArray<pc_tree::PCNode*> pct2this(pct,nullptr);
   assert(pct.checkValid());
-  cout << "PCTree other" << pct.uniqueIDRooted() << " valid" << endl;
+  pqlog() << "PCTree other" << pct.uniqueIDRooted() << " valid" << endl;
   // trivial mapping between pct indices and this indices for leaves
   int sz =0;
   for (auto& [pctindx,othernode] : other.index2leaf) { // pctindx==otherindx
     auto it=index2leaf.find(pctindx); 
     if (it!=index2leaf.end()) {
       pc_tree::PCNode* leaf=it->second;
-      cout << pctindx << "," << othernode->index() << "->" << leaf->index() << endl;
+      pqlog() << pctindx << "," << othernode->index() << "->" << leaf->index() << endl;
       assert(pctindx==leaf->index());
       pc_tree::PCNode* pctleaf=other2pct[othernode];
       assert(pctleaf!=nullptr);
@@ -274,7 +275,7 @@ bool PQTree::inter(const PQTree& other,const vector<int> &otherindices, const ve
       sz++;
     }
     else
-      cout << pctindx << " not found in this PQTree" << endl;
+      pqlog() << pctindx << " not found in this PQTree" << endl;
   }  
   set<pc_tree::PCNode*> prevleaf,curleaf;
   int m=min(otherindices.size(),indices.size());
@@ -291,13 +292,13 @@ bool PQTree::inter(const PQTree& other,const vector<int> &otherindices, const ve
       curleaf.insert(leaf);
     }
     else
-      cout << "bad indices correspondence " << otherindices[i] << "->" << indices[i] << endl;
+      pqlog() << "bad indices correspondence " << otherindices[i] << "->" << indices[i] << endl;
   }
   // Check one to one mapping of leaves, namely prevleaf==curleaf
   set<pc_tree::PCNode*> diff;
   set_symmetric_difference(prevleaf.begin(),prevleaf.end(),curleaf.begin(),curleaf.end(),inserter(diff,diff.begin()));
   assert(diff.size()==0);
-  cout << "map other to this  size " << sz << endl;
+  pqlog() << "map other to this  size " << sz << endl;
   bool feasible=((pc_tree::PCTree*)this)->intersect(pct,pct2this);
   if (feasible)
     assert(checkValid());
@@ -317,6 +318,35 @@ bool PQTree::intersect(const PQTree& other,const map<int,int> &otherindicesTothi
   }
   return inter(other,otherindices,indices);
 }
+vector<int> PQTree::pnodeChildCounts() const {
+  vector<int> counts;
+  for (pc_tree::PCNode* node : innerNodes()) {
+    if (node->getNodeType() == pc_tree::PCNodeType::PNode) {
+      int children = node->getChildCount();
+      if (node == getRootNode())
+        children -= 1; // circular shifts are not counted
+      counts.push_back(children);
+    }
+  }
+  return counts;
+}
+
+bool PQTree::admits(vector<int> linear) const {
+  if (linear.size() + 1 != index2leaf.size())
+    return false;
+  vector<pc_tree::PCNode*> leaforder;
+  leaforder.reserve(index2leaf.size());
+  set<int> seen;
+  for (int leafindx : linear) {
+    auto it = index2leaf.find(leafindx);
+    if (it == index2leaf.end() or leafindx == dummy or !seen.insert(leafindx).second)
+      return false;
+    leaforder.push_back(it->second);
+  }
+  leaforder.push_back(index2leaf.at(dummy)); // the dummy leaf closes the linear order
+  return isValidOrder(leaforder);
+}
+
 /**
    CxxWrap julia interface
    avoid overloading for method 
@@ -346,7 +376,11 @@ JLCXX_MODULE define_julia_module_pqtree(jlcxx::Module& pq_tree) {
     .method("mark", &PQTree::mark) // #dummy leaf
     .method("indices", &PQTree::PCindices) // #index of all leaves (dummy included)
     .method("orders", &PQTree::orders) // #permutations
-    .method("intersect", &PQTree::inter) ;
+    .method("intersect", &PQTree::inter)
+    .method("canonicalID", &PQTree::canonicalID)
+    .method("pnodeChildCounts", &PQTree::pnodeChildCounts)
+    .method("admits", &PQTree::admits);
+  pq_tree.method("setVerbose", [](bool verbose) { std::pqtreeVerbose() = verbose; });
   
 }
 

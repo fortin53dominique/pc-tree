@@ -5,6 +5,7 @@ using Test
 include(joinpath(@__DIR__, "..", "src", "pq_tree.jl"))
 using .pq_tree
 using CxxWrap
+using Combinatorics: permutations
 
 # consecutive leaves in a linear order
 isconsecutive(perm, set) = (pos = sort([findfirst(==(x), perm) for x in set]); pos[end] - pos[1] == length(set) - 1)
@@ -54,6 +55,40 @@ isconsecutive(perm, set) = (pos = sort([findfirst(==(x), perm) for x in set]); p
         perms = [Vector{Int}(p) for p in t]
         @test length(perms) == pq_tree.orders(t)
         @test allunique(perms)
+    end
+
+    @testset "queries without enumeration" begin
+        setVerbose(false)
+        for n in (5, 20, 25)
+            @test orders_big(PQTree(n)) == factorial(big(n))     # orders(t) overflows beyond 20
+        end
+        t = PQTree(6)
+        @test makeConsecutive(t, vec32([1, 2, 3]))
+        @test makeConsecutive(t, vec32([3, 4]))
+        @test orders_big(t) == pq_tree.orders(t)
+        perms = [Vector{Int}(p) for p in t]
+        @test all(p -> isadmitted(t, p), perms)
+        @test count(p -> isadmitted(t, p), collect(permutations(1:6))) == pq_tree.orders(t)
+        @test !isadmitted(t, [1, 2, 3])                          # not a permutation of 1:6
+
+        # equality does not depend on the order of the constraints
+        t1 = PQTree(5); makeConsecutive(t1, vec32([1, 2])); makeConsecutive(t1, vec32([2, 3]))
+        t2 = PQTree(5); makeConsecutive(t2, vec32([2, 3])); makeConsecutive(t2, vec32([1, 2]))
+        t3 = PQTree(5); makeConsecutive(t3, vec32([1, 3]))
+        @test sametree(t1, t2) && !sametree(t1, t3)
+
+        # inclusion of the sets of orders
+        t4 = copy(t1); @test makeConsecutive(t4, vec32([4, 5]))
+        @test issubtree(t4, t1) && !issubtree(t1, t4)
+        @test issubtree(t1, t2) && issubtree(t2, t1)
+        @test issubtree(t1, PQTree(5))
+
+        # the restrictions of a tree rebuild it
+        r = PQTree(6)
+        for S in restrictions(t)
+            @test makeConsecutive(r, vec32(S))
+        end
+        @test sametree(r, t)
     end
 
     @testset "Robinson dissimilarities" begin

@@ -9,14 +9,21 @@
 
 #include "jlcxx/jlcxx.hpp" // CxxWrap interface requires std namespace for classes 
 namespace std {
+  /**
+   * Debug output of the wrapper, off by default (setVerbose in Julia):
+   * thousands of trees are built in experiments.
+   */
+  inline bool& pqtreeVerbose() { static bool verbose = false; return verbose; }
+  inline ostream& pqlog() { static ostream silent(nullptr); return pqtreeVerbose() ? cout : silent; }
+
   struct D // fake deleter
   {
     D() {};
-    D(const D&) { std::cout << "D copy ctor\n"; }
-    D(D&) { std::cout << "D non-const copy ctor\n"; }
-    D(D&&) { std::cout << "D move ctor \n"; }
+    D(const D&) { std::pqlog() << "D copy ctor\n"; }
+    D(D&) { std::pqlog() << "D non-const copy ctor\n"; }
+    D(D&&) { std::pqlog() << "D move ctor \n"; }
     void operator()(pc_tree::PCNode* node) const {
-      std::cout << "D is a fake deleter\n";
+      std::pqlog() << "D is a fake deleter\n";
     };
   };
   /**
@@ -76,7 +83,7 @@ namespace std {
     */
     virtual ~PQTree() throw() {
       index2leaf.clear();
-      cout << " base destructor " << index2leaf.size() << endl;
+      pqlog() << " base destructor " << index2leaf.size() << endl;
     }
     
     /**
@@ -133,6 +140,23 @@ namespace std {
      */
     [[nodiscard("for CxxWrap")]] bool inter(const PQTree& other,const vector<int> &otherindices={}, const vector<int> &indices={}); // no CxxWrap map<int,int>
     bool intersect(const PQTree& other,const map<int,int> &otherindicesTothisindices);
+
+    /**
+     * Deterministic representation independent of the root and of the inner node
+     * indices (only leaf indices are printed): two PQTrees on the same leaf indices
+     * represent the same orders iff their canonicalID are equal.
+     */
+    [[nodiscard("for CxxWrap")]] string canonicalID() { return ((pc_tree::PCTree*) this)->uniqueID(pc_tree::uid_utils::leafToID); }
+    /**
+     * Number of children of each P-node, minus one at the root, as in possibleOrders:
+     * #orders = 2^CNodeCount * prod of the factorials, computed exactly in Julia.
+     */
+    [[nodiscard("for CxxWrap")]] vector<int> pnodeChildCounts() const;
+    /**
+     * @param linear permutation of the n leaves 1..n (dummy leaf excluded)
+     * @returns whether it is one of the linear orders of this PQTree
+     */
+    [[nodiscard("for CxxWrap")]] bool admits(vector<int> linear) const;
 
   };
 }

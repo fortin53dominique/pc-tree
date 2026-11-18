@@ -32,6 +32,9 @@ module pq_tree
     export cmp, inv, vec32
 
     include("pq_tree_iterate.jl")
+    include("pq_tree_queries.jl")
+    export orders_big, isadmitted, restrictions, sametree, issubtree
+    export canonicalID, pnodeChildCounts, admits, setVerbose
     export PQTree, checkValid, isTrivial, makeConsecutive, getRestrictions, intersect
     export copy, indexLeaf, LeafCount, PNodeCount, CNodeCount
     export mark, indices, orders, isCircularOrder # all leaves of PCTree

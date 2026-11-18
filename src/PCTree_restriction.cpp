@@ -224,7 +224,7 @@ bool PCTree::makeFullNodesConsecutive() {
 	bool find_tp = findTerminalPath();
 	PC_PROFILE_EXIT(1, "find_tp");
 	if (!find_tp) {
-	  std::cout << "here todo TP" << std::endl;
+		log << "no terminal path: the restriction is infeasible" << std::endl;
 		for (auto obs : m_observers) {
 			obs->makeConsecutiveDone(*this, Observer::Stage::InvalidTP, false);
 		}

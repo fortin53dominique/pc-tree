@@ -26,6 +26,9 @@ message(STATUS "Found JlCxx at ${JlCxx_location}")
 # PC-tree library from the parent directory, as a static PIC library
 if(NOT TARGET PCTree::PCTree)
     set(PCTREE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    # UFPC_DEBUG prints every step of makeConsecutive: off for the Julia wrapper,
+    # unless configured with -DUSE_OBSERVER=ON
+    set(USE_OBSERVER OFF CACHE BOOL "Define UFPC_DEBUG (verbose makeConsecutive)")
     set(_pqtree_shared ${BUILD_SHARED_LIBS})
     set(BUILD_SHARED_LIBS OFF)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/.. pctree EXCLUDE_FROM_ALL)
