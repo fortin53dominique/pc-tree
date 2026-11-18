@@ -1,5 +1,12 @@
 import Random: randcycle
-using pq_tree
+# Load the pq_tree module: as a package when it is installed (Pkg.develop),
+# otherwise from the source folder next to this file.
+if Base.find_package("pq_tree") !== nothing
+    using pq_tree
+else
+    include(joinpath(@__DIR__, "..", "src", "pq_tree.jl"))
+    using .pq_tree
+end
 using CxxWrap
 
     pqt1=PQTree(9)

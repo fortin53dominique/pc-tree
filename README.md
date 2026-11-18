@@ -88,7 +88,13 @@ cmake --build pq_tree/build --target PQTree
 julia --project=pq_tree/test pq_tree/test/runtests.jl
 ```
 
-The Julia module loads `pq_tree/build/libPQTree`, or the `libPQTree` found in the folder given by the environment variable `PQTree`:
+If the build fails at the link step, configure again in a fresh build folder
+(`rm -rf pq_tree/build`): a cache configured with `-DBUILD_SHARED_LIBS=ON` or from another
+copy of the repository is reused by CMake. The PC-tree library is always linked statically
+into `libPQTree` (it is compiled as position-independent code).
+
+The Julia module loads `pq_tree/build/libPQTree`, or the `libPQTree` found in the folder given by the environment variable `PQTree`
+(unset `PQTree` if it points to an older build: it takes precedence over `pq_tree/build`):
 ```julia
 include("pq_tree/src/pq_tree.jl"); using .pq_tree, CxxWrap
 t = PQTree(4)                       # 4! linear orders
@@ -96,6 +102,26 @@ makeConsecutive(t, vec32([1, 2]))   # leaves 1 and 2 adjacent
 pq_tree.orders(t)                   # 12
 for perm in t println(perm) end     # enumerate the orders
 ```
+
+### Using `pq_tree` from another project
+
+`pq_tree` is a Julia package whose only dependencies are CxxWrap, Combinatorics,
+Libdl and LinearAlgebra. Once `libPQTree` is built, another project can depend on it
+without any `include` path, for instance with this repository as a git submodule in `deps/pc-tree`:
+```bash
+julia --project=. -e 'using Pkg; Pkg.develop(path="deps/pc-tree/pq_tree")'
+```
+```julia
+using pq_tree
+t = PQTree(4)
+makeConsecutive(t, vec32([1, 2]))
+pq_tree.orders(t)                   # 12
+```
+`libPQTree` is located when `pq_tree` is precompiled: after rebuilding it in another
+folder or changing `ENV["PQTree"]`, force its recompilation with
+`touch pq_tree/src/pq_tree.jl` before restarting Julia. The scripts `pq_tree/test/missingrob.jl` and `pq_tree/test/pqt.jl` use the
+package when it is installed and the source folder otherwise. The older folder `pqtree/`
+(environment variables `PCTree` and `PQTree`, shared `libPCTree`) is kept for reference only.
 
 ## References
 

@@ -1,10 +1,17 @@
-using pq_tree
+# Load the pq_tree module: as a package when it is installed (Pkg.develop),
+# otherwise from the source folder next to this file.
+if Base.find_package("pq_tree") !== nothing
+    using pq_tree
+else
+    include(joinpath(@__DIR__, "..", "src", "pq_tree.jl"))
+    using .pq_tree
+end
 using CxxWrap
 using Dates
 ymd=today()
 suffix="."*string(day(ymd))*"_"*string(month(ymd))*"_"*string(year(ymd))
 
-include("../src/robinson.jl")
+include(joinpath(@__DIR__, "..", "src", "robinson.jl"))
 using LinearAlgebra
 using Random
 m=missing

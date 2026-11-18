@@ -55,3 +55,11 @@ jobs:
         run: pq_tree/build/tst
       - name: Run Julia tests
         run: julia --project=pq_tree/test pq_tree/test/runtests.jl
+      - name: Load pq_tree as a package from another environment (Pkg.develop)
+        run: >
+          julia --project=pq_tree/ci -e '
+          using Pkg; Pkg.develop(path="pq_tree");
+          using pq_tree;
+          t = PQTree(4); @assert makeConsecutive(t, vec32([1, 2]));
+          @assert pq_tree.orders(t) == 12;
+          println("pq_tree loaded as a package: ", pq_tree.orders(t), " orders")'
