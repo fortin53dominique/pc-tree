@@ -333,9 +333,9 @@ JLCXX_MODULE define_julia_module_pqtree(jlcxx::Module& pq_tree) {
     .method("makeConsecutive", &PQTree::vectorConsecutive)
     .method("getRestrictions",&PQTree::getRestrictions)
     .method("currentLeafOrder", &PQTree::currentLeafOrder)
-    .method("LeafCount", &PQTree::getLeafCount)
-    .method("PNodeCount", &PQTree::getPNodeCount)
-    .method("CNodeCount", &PQTree::getCNodeCount)
+    .method("LeafCount", [](const PQTree& t) { return t.getLeafCount(); }) // the PCNode* subtree argument is not exposed to Julia
+    .method("PNodeCount", [](const PQTree& t) { return t.getPNodeCount(); }) // the PCNode* subtree argument is not exposed to Julia
+    .method("CNodeCount", [](const PQTree& t) { return t.getCNodeCount(); }) // the PCNode* subtree argument is not exposed to Julia
     .method("copy", &PQTree::copy)
     .method("isTrivial", &PQTree::isTrivial)
     .method("indexLeaf", &PQTree::indexLeaf)

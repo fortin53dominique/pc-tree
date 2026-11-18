@@ -34,15 +34,14 @@ See the [examples folder](./examples) for more code and also an example CMake co
 Documentation can be found within the [OGDF docs](https://ogdf.netlify.app/classogdf_1_1pc__tree_1_1_p_c_tree.html).
 The library+example can be built as follows:
 ```bash
-git clone --recursive https://github.com/N-Coder/pc-tree.git
+git clone --recursive https://github.com/fortin53dominique/pc-tree.git
 cd pc-tree
 # build the (shared) library in debug mode
 mkdir build-debug && cd build-debug/
 cmake .. -DCMAKE_BUILD_TYPE=Debug -DBUILD_SHARED_LIBS=ON
 make -j 8
-# run the tests
-./test
-./test-auto
+# run the tests (test_suite, test-auto, tst)
+ctest --output-on-failure
 
 # no build and run the example
 cd ../examples/
@@ -71,6 +70,34 @@ tree.uniqueID()
 
 tree.makeConsecutive([leaves.at(3), leaves.at(4), leaves.at(5)])
 ```
+
+## Julia interface (`pq_tree`)
+
+The folder [`pq_tree`](./pq_tree) wraps the PC-tree in a Julia module through [CxxWrap.jl](https://github.com/JuliaInterop/CxxWrap.jl):
+a `PQTree` with `n` leaves is a PC-tree with `n+1` leaves whose extra (dummy) leaf cuts the cyclic orders into linear ones.
+It also contains Julia code on Robinson dissimilarities (`dissimilarity.jl`, `robinson.jl`).
+
+Build the CxxWrap library `libPQTree` (the PC-tree library from the root folder is compiled and linked in) and run the Julia tests:
+```bash
+# CxxWrap and the test dependencies
+julia --project=pq_tree/test -e 'using Pkg; Pkg.instantiate()'
+# libPQTree in pq_tree/build, against the libcxxwrap-julia shipped with CxxWrap
+cmake -S pq_tree -B pq_tree/build -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_PREFIX_PATH="$(julia --project=pq_tree/test -e 'using CxxWrap; print(CxxWrap.prefix_path())')"
+cmake --build pq_tree/build --target PQTree
+julia --project=pq_tree/test pq_tree/test/runtests.jl
+```
+
+The Julia module loads `pq_tree/build/libPQTree`, or the `libPQTree` found in the folder given by the environment variable `PQTree`:
+```julia
+include("pq_tree/src/pq_tree.jl"); using .pq_tree, CxxWrap
+t = PQTree(4)                       # 4! linear orders
+makeConsecutive(t, vec32([1, 2]))   # leaves 1 and 2 adjacent
+pq_tree.orders(t)                   # 12
+for perm in t println(perm) end     # enumerate the orders
+```
+
+The C++ implementation used is the original one (`PCNode_orig`, `PCTree_orig`); configure with `-DPCTREE_VARIANT=extd` to build the extended one instead.
 
 ## References
 
