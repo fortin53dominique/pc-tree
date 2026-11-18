@@ -1,0 +1,1 @@
+/usr/bin/c++ -fPIC -g -shared -Wl,-soname,libPQTree.so.1 -o libPQTree.so.1.0 CMakeFiles/objlib.dir/src/pqtree.cxx.o 

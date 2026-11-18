@@ -1,0 +1,10 @@
+/home/dominique/PCTree/pc-tree/CMakeFiles/PCTree.dir
+/home/dominique/PCTree/pc-tree/CMakeFiles/tst.dir
+/home/dominique/PCTree/pc-tree/CMakeFiles/test_suite.dir
+/home/dominique/PCTree/pc-tree/CMakeFiles/test-auto.dir
+/home/dominique/PCTree/pc-tree/CMakeFiles/edit_cache.dir
+/home/dominique/PCTree/pc-tree/CMakeFiles/rebuild_cache.dir
+/home/dominique/PCTree/pc-tree/CMakeFiles/list_install_components.dir
+/home/dominique/PCTree/pc-tree/CMakeFiles/install.dir
+/home/dominique/PCTree/pc-tree/CMakeFiles/install/local.dir
+/home/dominique/PCTree/pc-tree/CMakeFiles/install/strip.dir

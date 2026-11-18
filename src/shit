@@ -1,0 +1,100 @@
+   // root
+    node=getRootNode();
+    int parentindx=node->index();
+    std::get<1>(coords[parentindx])=0;
+    std::cout << "root "<< parentindx << " width" << std::get<1>(coords[parentindx]) << std::endl;
+    PCNodeChildrenIterable children=node->children();
+    for (PCNodeIterator child=children.begin();child!=children.end();child++) {
+      int childindx=(*child)->index();
+      std::cout << childindx << std::endl;
+      std::get<1>(coords[parentindx])+=std::get<1>(coords[childindx]);
+      std::cout << "\t" << parentindx << " width " <<std::get<1>(coords[parentindx]) << std::endl;
+    }
+  
+namespace pc_tree {
+  class OGDF_EXPORT PCPolarData {
+    friend OGDF_EXPORT std::ostream&(operator<<)(std::ostream&, const PCTree*);
+    friend OGDF_EXPORT std::ostream&(operator<<)(std::ostream&, const PCNode*);
+
+    friend class PCTree;
+    friend class PCNode;
+  private:
+    
+    NodeLabel m_label;
+    PCNodeType m_nodeType;
+    int m_childCount {0};
+    int m_visit {0};
+    int m_depth {0};
+    int m_width {0};
+    int m_offset {0};
+
+  public:
+    explicit PCPolarData() : PCPolarData(nullptr) {};
+    
+    explicit PCPolarData(PCNode* node, int depth=0) {
+      if (node==nullptr) return;
+      m_label=node->getLabel();
+      m_nodeType=node->getNodeType();
+      m_childCount=node->getChildCount();
+      m_width=node->isLeaf() ? 1 : 0;
+    };
+    PCPolarData(const PCPolarData& other) {
+      m_label=other.m_label;
+      m_nodeType=other.m_nodeType;
+      m_childCount=other.m_childCount;
+      m_visit=other.m_visit;
+      m_depth=other.m_depth;
+      m_width=other.m_width;
+      m_offset=other.m_offset;
+    }
+
+    virtual ~PCPolarData() {};
+	
+    NodeLabel getLabel() const {
+      return m_label;
+    };
+    PCNodeType nodeType() const {
+      return m_nodeType;
+    };
+    int childCount() const {
+      return m_childCount;
+    };
+    int getDepth() const {
+      return m_depth;
+    };
+    int getWidth() {
+      return m_width;
+    };
+    int getOffset() {
+      return m_offset;
+    };
+    int numVisit() {
+      return m_visit;
+    };
+    bool childrenDone() const {
+      return m_visit==m_childCount;
+    };
+  };
+}
+
+ 
+
+
+
+      PCNode* pred = nullptr;
+      PCNode* curr = node->m_child1;
+      size_t children = 0;
+      while (curr != nullptr) {
+	todo.push(curr);
+	OGDF_ASSERT(curr->getParent() == node);
+	if (node->getNodeType() == PCNodeType::CNode) {
+	  OGDF_ASSERT(curr->m_parentPNode == nullptr);
+	  OGDF_ASSERT(curr->m_parentCNodeId
+		      == node->m_nodeListIndex); // getParent() updates parentCNodeId
+	} else {
+	  OGDF_ASSERT(curr->m_parentPNode == node);
+	  OGDF_ASSERT(curr->m_parentCNodeId == UNIONFINDINDEX_EMPTY);
+	}
+	children++;
+	proceedToNextSibling(pred, curr);
+      }

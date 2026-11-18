@@ -160,6 +160,17 @@ PCTree::PCTree(const std::string& str, PCTreeNodeArray<std::string>* node_labels
 			}
 			stack.push(new_node);
 			break;
+		case '<':
+			if (new_node) {
+				changeNodeType(new_node, PCNodeType::RNode);
+			} else {
+				if (parent == nullptr && getNodeCount() > 0) {
+					THROW_INVALID // would create a second node at top level
+				}
+				new_node = newNode(PCNodeType::RNode, parent);
+			}
+			stack.push(new_node);
+			break;
 		case ']':
 			if (stack.empty() || stack.top()->m_nodeType != PCNodeType::CNode) {
 				THROW_INVALID
@@ -168,6 +179,12 @@ PCTree::PCTree(const std::string& str, PCTreeNodeArray<std::string>* node_labels
 			break;
 		case ')':
 			if (stack.empty() || stack.top()->m_nodeType != PCNodeType::PNode) {
+				THROW_INVALID
+			}
+			stack.pop();
+			break;
+		case '>':
+			if (stack.empty() || stack.top()->m_nodeType != PCNodeType::RNode) {
 				THROW_INVALID
 			}
 			stack.pop();
@@ -226,6 +243,7 @@ PCTree::PCTree(const PCTree& other, PCTreeNodeArray<PCNode*>& nodeMapping, bool 
 	OGDF_ASSERT(nodeMapping[other.m_rootNode] == m_rootNode);
 	OGDF_ASSERT(other.getLeafCount() == getLeafCount());
 	OGDF_ASSERT(other.getPNodeCount() == getPNodeCount());
+	OGDF_ASSERT(other.getRNodeCount() == getRNodeCount());
 	OGDF_ASSERT(other.getCNodeCount() == getCNodeCount());
 }
 
@@ -283,6 +301,7 @@ PCTree::~PCTree() {
 
 	OGDF_ASSERT(m_rootNode == nullptr);
 	OGDF_ASSERT(m_pNodeCount == 0);
+	OGDF_ASSERT(m_rNodeCount == 0);
 	OGDF_ASSERT(m_cNodeCount == 0);
 }
 
@@ -291,6 +310,8 @@ void PCTree::registerNode(PCNode* node) {
 		m_leaves.push_back(node);
 	} else if (node->m_nodeType == PCNodeType::PNode) {
 		m_pNodeCount++;
+	} else if (node->m_nodeType == PCNodeType::RNode) {
+		m_rNodeCount++;
 	} else {
 		OGDF_ASSERT(node->m_nodeType == PCNodeType::CNode);
 		node->m_nodeListIndex = m_forest->m_parents.makeSet();
@@ -305,6 +326,8 @@ void PCTree::unregisterNode(PCNode* node) {
 		m_leaves.erase(node);
 	} else if (node->m_nodeType == PCNodeType::PNode) {
 		m_pNodeCount--;
+	} else if (node->m_nodeType == PCNodeType::RNode) {
+		m_rNodeCount--;
 	} else {
 		OGDF_ASSERT(node->m_nodeType == PCNodeType::CNode);
 		OGDF_ASSERT(m_forest->m_cNodes.at(node->m_nodeListIndex) == node);
@@ -497,10 +520,11 @@ void PCTree::insertTree(PCNode* at, PCTree* inserted) {
 	m_leaves.splice(m_leaves.end(), inserted->m_leaves);
 	m_pNodeCount += inserted->m_pNodeCount;
 	m_cNodeCount += inserted->m_cNodeCount;
+	m_rNodeCount += inserted->m_rNodeCount;
 
 	PCNode* root = inserted->m_rootNode;
 	inserted->m_rootNode = nullptr;
-	inserted->m_pNodeCount = inserted->m_cNodeCount = 0;
+	inserted->m_pNodeCount = inserted->m_cNodeCount = inserted->m_rNodeCount = 0;
 	delete inserted;
 	inserted = nullptr;
 

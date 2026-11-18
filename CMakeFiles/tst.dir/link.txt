@@ -1,0 +1,1 @@
+/usr/bin/c++ -g CMakeFiles/tst.dir/test/tst.cxx.o CMakeFiles/tst.dir/test/bandit_main.cpp.o CMakeFiles/tst.dir/libraries/bigint/src/bigint.cpp.o -o tst  -Wl,-rpath,/home/dominique/PCTree/pc-tree libPCTree.so.1.0.0 

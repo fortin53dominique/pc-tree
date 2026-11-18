@@ -40,7 +40,7 @@
 namespace pc_tree {
 enum class OGDF_EXPORT NodeLabel { Unknown, Partial, Full, Empty = Unknown };
 
-enum class OGDF_EXPORT PCNodeType { PNode, CNode, Leaf };
+  enum class OGDF_EXPORT PCNodeType { PNode, CNode, Leaf, RNode };
 
 class OGDF_EXPORT PCTree;
 

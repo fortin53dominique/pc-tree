@@ -1,0 +1,84 @@
+cmake_minimum_required(VERSION 3.8)
+project(PCTree VERSION 1.0.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# 1. Gestion du Build Type (Valeur par défaut si vide)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    message(STATUS "Setting build type to 'Release' as none was specified.")
+    set(CMAKE_BUILD_TYPE "Release" CACHE STRING "Choose the type of build." FORCE)
+endif()
+
+# 2. Options
+option(USE_OBSERVER "Activate UFPC_DEBUG" ON)
+
+# 3. Sources
+set(SOURCE_FILES
+    src/PCNode.cpp
+    src/PCPolarData.cpp
+    src/PCTree_basic.cpp
+    src/PCTree_construction.cpp
+    src/PCTree_intersect.cpp
+    src/PCTree_restriction.cpp
+    src/PCTree_forest.cpp
+)
+
+# 4. Définition de la bibliothèque principale
+add_library(${PROJECT_NAME} ${SOURCE_FILES})
+
+target_include_directories(${PROJECT_NAME} PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+
+if(USE_OBSERVER)
+    target_compile_definitions(${PROJECT_NAME} PUBLIC UFPC_DEBUG)
+    message(STATUS "Observer mode enabled: UFPC_DEBUG is defined.")
+endif()
+
+# 5. Exécutables (Liaison à la bibliothèque pour éviter la recompilation)
+add_executable(tst
+    test/tst.cxx
+    test/bandit_main.cpp 
+    libraries/bigint/src/bigint.cpp
+    )
+target_link_libraries(tst PRIVATE ${PROJECT_NAME})
+target_include_directories(tst PRIVATE "libraries/bandit" "libraries/bigint/src")
+
+add_executable(test_suite test/pctree.cpp test/bandit_main.cpp)
+target_link_libraries(test_suite PRIVATE ${PROJECT_NAME})
+target_include_directories(test_suite PRIVATE "libraries/bandit")
+
+add_executable(test-auto 
+    test/pctree-auto.cpp 
+    test/bandit_main.cpp 
+    libraries/bigint/src/bigint.cpp
+)
+target_link_libraries(test-auto PRIVATE ${PROJECT_NAME})
+target_include_directories(test-auto PRIVATE "libraries/bandit" "libraries/bigint/src")
+
+# 6. Installation et Exportation
+include(GNUInstallDirs)
+
+set_target_properties(${PROJECT_NAME} PROPERTIES
+    VERSION ${PROJECT_VERSION}
+    SOVERSION 1
+)
+
+install(TARGETS ${PROJECT_NAME} EXPORT PCTreeTargets
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
+
+install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+
+# Exportation pour utilisation sans installation (build tree)
+export(EXPORT PCTreeTargets FILE "${CMAKE_CURRENT_BINARY_DIR}/PCTreeTargets.cmake")
+
+# Exportation pour installation (install tree)
+install(EXPORT PCTreeTargets
+    FILE PCTreeConfig.cmake
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/PCTree
+)
