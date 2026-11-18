@@ -97,8 +97,6 @@ pq_tree.orders(t)                   # 12
 for perm in t println(perm) end     # enumerate the orders
 ```
 
-The C++ implementation used is the original one (`PCNode_orig`, `PCTree_orig`); configure with `-DPCTREE_VARIANT=extd` to build the extended one instead.
-
 ## References
 
 1. >Wei-Kuan Shih, Wen-Lian Hsu:
