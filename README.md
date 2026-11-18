@@ -93,8 +93,9 @@ If the build fails at the link step, configure again in a fresh build folder
 copy of the repository is reused by CMake. The PC-tree library is always linked statically
 into `libPQTree` (it is compiled as position-independent code).
 
-The Julia module loads `pq_tree/build/libPQTree`, or the `libPQTree` found in the folder given by the environment variable `PQTree`
-(unset `PQTree` if it points to an older build: it takes precedence over `pq_tree/build`):
+The Julia module loads `pq_tree/build/libPQTree` when it exists, otherwise the `libPQTree` found in the folder given by
+the environment variable `PQTree` (so that a stale `PQTree` cannot load an older build); the path is looked up at
+precompilation and at each loading of the module:
 ```julia
 include("pq_tree/src/pq_tree.jl"); using .pq_tree, CxxWrap
 t = PQTree(4)                       # 4! linear orders
@@ -117,9 +118,7 @@ t = PQTree(4)
 makeConsecutive(t, vec32([1, 2]))
 pq_tree.orders(t)                   # 12
 ```
-`libPQTree` is located when `pq_tree` is precompiled: after rebuilding it in another
-folder or changing `ENV["PQTree"]`, force its recompilation with
-`touch pq_tree/src/pq_tree.jl` before restarting Julia. The scripts `pq_tree/test/missingrob.jl` and `pq_tree/test/pqt.jl` use the
+The scripts `pq_tree/test/missingrob.jl` and `pq_tree/test/pqt.jl` use the
 package when it is installed and the source folder otherwise. The older folder `pqtree/`
 (environment variables `PCTree` and `PQTree`, shared `libPCTree`) is kept for reference only.
 

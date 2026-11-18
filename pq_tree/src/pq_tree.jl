@@ -5,14 +5,22 @@ module pq_tree
 
     """
     Path of the CxxWrap library libPQTree built by pq_tree/CMakeLists.txt.
-    Taken from the environment variable PQTree (directory holding libPQTree)
-    when set, otherwise from the default build directory pq_tree/build.
+    The library of the build directory pq_tree/build, next to these sources, is
+    used when it exists, so that a stale environment variable cannot load
+    another build; otherwise the one in the directory given by the
+    environment variable PQTree. It is looked up at precompilation and at
+    each loading of the module.
     """
     function libpq()
-        dir = get(ENV, "PQTree", joinpath(@__DIR__, "..", "build"))
-        lib = joinpath(dir, "libPQTree." * Libdl.dlext)
-        isfile(lib) || error("libPQTree not found at $lib: build it with CMake (see README) or set ENV[\"PQTree\"]")
-        return lib
+        name = "libPQTree." * Libdl.dlext
+        lib = normpath(joinpath(@__DIR__, "..", "build", name))
+        isfile(lib) && return lib
+        if haskey(ENV, "PQTree")
+            lib = joinpath(ENV["PQTree"], name)
+            isfile(lib) && return lib
+        end
+        error("libPQTree not found in pq_tree/build" * (haskey(ENV, "PQTree") ? " nor in ENV[\"PQTree\"] = $(ENV["PQTree"])" : "") *
+              ": build it with CMake (see README)")
     end
     const defmod = "define_julia_module_pqtree"
     import Base: copy, intersect, mark #before loading libpq
