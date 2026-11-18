@@ -2,6 +2,8 @@
 #include "pqtree.h"
 #include <vector>       // std::vector
 #include <iostream>    // cout
+#include <map>
+#include <memory>     // unique_ptr
 
 using namespace std;
 int main( )
@@ -28,33 +30,41 @@ int main( )
   strs.emplace_back("0:(25:[15, 11], 24:(19, 7, 6), 23:[9, 5], 22:(17, 14, 13), 21:[16, 1], 20, 18, 12, 10, 8, 4, 3, 2)");
   strs.emplace_back("0:(24:(13, 9, 5), 23:(17, 15, 14, 11, 10, 4, 2), 22:(8, 3, 1), 21:[18, 12], 20, 19, 16, 7, 6)");
   int n=strs.size();
-  vector<PQTree> pqts;
+  /*
+   * PQTree (like PCTree) must not be copied by value: the implicit copy
+   * constructor/assignment is shallow, the copy shares the nodes of the
+   * original and destroys them when it goes out of scope.
+   * Trees are therefore held by unique_ptr, iterated by reference, and
+   * duplicated only with the deep-copy constructor PQTree(other, nodeMapping).
+   */
+  vector<unique_ptr<PQTree>> pqts;
   pqts.reserve(n);
-  int i=0; 
-  for (string str : strs) {
+  int i=0;
+  for (const string& str : strs) {
     cout << ++i << "-th string " << str << endl;
-    PQTree pqt(str,n+1);
-    pqts.emplace_back(pqt); //PQTree(str,n+1));
-    cout << pqts.back().indexRooted() << endl;
+    pqts.push_back(make_unique<PQTree>(str,n+1));
+    cout << pqts.back()->indexRooted() << endl;
     cout << "pushed" << endl;
-  }				  
-  vector<PQTree> inters;
-  PQTree prev=PQTree(n);
-  bool possible=false;
-  map<int,int> trivialmap; 
-  for (auto pqt : pqts) {
-    if (pqt.isTrivial()) continue;
-    PQTree cp1=prev.copy(); // keep ids
-    bool suc=cp1.intersect(pqt,trivialmap);
+  }
+  unique_ptr<PQTree> prev=make_unique<PQTree>(n);
+  map<int,int> trivialmap;
+  int successes=0, failures=0;
+  for (const auto& pqt : pqts) {
+    if (pqt->isTrivial()) continue;
+    pc_tree::PCTreeNodeArray<pc_tree::PCNode*> mapping(*prev,nullptr);
+    auto cp1=make_unique<PQTree>(*prev,mapping,true); // deep copy, keep ids
+    bool suc=cp1->intersect(*pqt,trivialmap);
     if (suc) {
-      prev=cp1;
-      cout << "inter" << cp1.indexRooted() << endl;
+      prev=std::move(cp1);
+      cout << "inter" << prev->indexRooted() << endl;
+      successes++;
     } else {
       cout << "intersection failure restart " << endl;
-      prev=PQTree(n);
+      prev=make_unique<PQTree>(n);
+      failures++;
     }
   }
-  
+  cout << successes << " intersections, " << failures << " failures" << endl;
   return 0;
 }
 

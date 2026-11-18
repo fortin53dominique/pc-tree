@@ -53,7 +53,9 @@ jobs:
         run: |
           prefix=$(julia --project=pq_tree/test -e 'using CxxWrap; print(CxxWrap.prefix_path())')
           cmake -S pq_tree -B pq_tree/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$prefix"
-      - name: Build libPQTree
-        run: cmake --build pq_tree/build --parallel --target PQTree
+      - name: Build libPQTree and the C++ test of the wrapper
+        run: cmake --build pq_tree/build --parallel --target PQTree tst
+      - name: Run the C++ test of the wrapper
+        run: pq_tree/build/tst
       - name: Run Julia tests
         run: julia --project=pq_tree/test pq_tree/test/runtests.jl

@@ -37,6 +37,17 @@ isconsecutive(perm, set) = (pos = sort([findfirst(==(x), perm) for x in set]); p
         @test all(p -> isconsecutive(p, [1, 2, 3]) && isconsecutive(p, [3, 4]), perms)
     end
 
+    @testset "copy is deep" begin
+        t = PQTree(5)
+        @test makeConsecutive(t, vec32([1, 2]))
+        c = copy(t)
+        @test pq_tree.orders(c) == pq_tree.orders(t)
+        @test makeConsecutive(c, vec32([3, 4]))
+        @test pq_tree.orders(c) < pq_tree.orders(t)     # t is not changed by constraints on c
+        @test checkValid(t) && checkValid(c)
+        @test length(collect(t)) == pq_tree.orders(t)
+    end
+
     @testset "PQTree from string" begin
         t = PQTree("0:(14:[15:(6, 5), 4, 3, 2, 1], 10, 9, 8, 7)", 3)
         @test checkValid(t)
