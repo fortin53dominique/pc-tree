@@ -18,21 +18,15 @@ else()
     set(_pctree_top_level OFF)
 endif()
 option(PCTREE_BUILD_TESTS "Build the bandit test executables" ${_pctree_top_level})
-set(PCTREE_VARIANT "orig" CACHE STRING "PCNode/PCTree implementation: orig or extd")
-set_property(CACHE PCTREE_VARIANT PROPERTY STRINGS orig extd)
-if(NOT PCTREE_VARIANT MATCHES "^(orig|extd)$")
-    message(FATAL_ERROR "PCTREE_VARIANT must be 'orig' or 'extd', got '${PCTREE_VARIANT}'")
-endif()
-message(STATUS "PC-tree implementation variant: ${PCTREE_VARIANT}")
 
 # Library
 add_library(${PROJECT_NAME}
-    src/PCNode_${PCTREE_VARIANT}.cpp
+    src/PCNode.cpp
     src/PCPolarData.cpp
     src/PCTree_basic.cpp
     src/PCTree_construction.cpp
     src/PCTree_intersect.cpp
-    src/PCTree_restriction_${PCTREE_VARIANT}.cpp
+    src/PCTree_restriction.cpp
     src/PCTreeForest.cpp
 )
 add_library(PCTree::PCTree ALIAS ${PROJECT_NAME})
@@ -45,9 +39,6 @@ target_include_directories(${PROJECT_NAME} PUBLIC
 )
 target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_20)
 
-if(PCTREE_VARIANT STREQUAL "extd")
-    target_compile_definitions(${PROJECT_NAME} PUBLIC PCTREE_EXTD)
-endif()
 if(USE_OBSERVER)
     target_compile_definitions(${PROJECT_NAME} PUBLIC UFPC_DEBUG)
     message(STATUS "Observer mode enabled: UFPC_DEBUG is defined.")
