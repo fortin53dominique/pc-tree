@@ -123,7 +123,9 @@ public:
 	 * leaves form an interval of the order, so by the corner lemma the balls of
 	 * such a row restricted to them are intervals of the restricted order.
 	 * With \p exclusion, a set is also accepted as consecutive when
-	 * forcedConsecutive certifies it.
+	 * forcedConsecutive certifies it, and the PQ-subtree of a sector in N7 also
+	 * uses the balls of every row restricted to its known entries in the sector
+	 * that the certificate makes consecutive within the sector.
 	 */
 	PSNode normalize(bool templates = true, bool blockRows = false, bool exclusion = false);
 

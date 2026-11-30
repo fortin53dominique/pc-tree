@@ -538,7 +538,31 @@ PSNode PSTree::blockSubtree(const std::vector<int>& X) const {
 		leafOf[X[i]] = added[i];
 		elemOf[added[i]] = X[i];
 	}
+	std::set<std::vector<int>> sets;
 	for (const auto& B : ballsOn(X)) {
+		sets.insert(B);
+	}
+	if (m_exclusion) {
+		// balls of every row restricted to its known entries in X, kept when the
+		// exclusion certificate makes them consecutive within X (X is consecutive)
+		for (int q = 0; q < m_n; ++q) {
+			for (int c : X) {
+				if (m_D[q][c] == MISSING) {
+					continue;
+				}
+				std::vector<int> B;
+				for (int z : X) {
+					if (m_D[q][z] != MISSING && m_D[q][z] <= m_D[q][c]) {
+						B.push_back(z);
+					}
+				}
+				if (B.size() >= 2 && B.size() < X.size() && !sets.count(B) && forcedConsecutive(B, X)) {
+					sets.insert(B);
+				}
+			}
+		}
+	}
+	for (const auto& B : sets) {
 		std::vector<PCNode*> L;
 		for (int x : B) {
 			L.push_back(leafOf[x]);
