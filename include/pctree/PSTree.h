@@ -140,6 +140,16 @@ public:
 	PSNode normalize(bool templates = true, bool blockRows = false, bool exclusion = false);
 
 	/**
+	 * Refines the subtrees of \p v without S-node: each one (an interval of every
+	 * compatible order) becomes the PC-tree of its own consecutive sets (leaves of
+	 * its nodes, two neighbouring children of a C-node) and of the balls restricted
+	 * to its leaves (rows complete, or known on the leaves after normalize with
+	 * blockRows; rows and columns). Sound; without missing entries the result is the
+	 * PQ-tree of the compatible orders, the balls characterizing them.
+	 */
+	PSNode refine(const PSNode& v) const;
+
+	/**
 	 * Exclusion certificate: whether X (contained in the block \p L, an interval
 	 * of every compatible order) is consecutive in every compatible order. By the
 	 * corner lemma, y cannot lie between a and b if d(a,b) is known and d(a,y) or

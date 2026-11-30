@@ -561,6 +561,62 @@ PSNode PSTree::buildCluster(PSNode inner, std::vector<Sector> cl, bool templates
 			return PSNode::make(K::P, {buildClusters(inner, rest(i), templates), PSNode::makeLeaf(y)});
 		}
 	}
+	// N5 and N6 for blocks: a sector X of several elements. If I + X is consecutive, nothing
+	// else lies between I and X, whose elements are on their sides by layer away from I: the
+	// C-node of N1 around I. If the leaves but X are consecutive, X surrounds the rest in the
+	// same way: the C-node of N1 around the rest. A sector on one side in a single layer keeps
+	// the PQ-subtree of its balls instead.
+	std::vector<std::pair<int, size_t>> blocks;
+	for (size_t i = 0; i < cl.size(); ++i) {
+		if (cl[i].size() >= 2) {
+			int m = cl[i].front().first;
+			for (auto [x, s] : cl[i]) {
+				m = std::min(m, x);
+			}
+			blocks.emplace_back(m, i);
+		}
+	}
+	std::sort(blocks.begin(), blocks.end());
+	auto members = [&](size_t i) {
+		std::vector<int> X;
+		for (auto [x, s] : cl[i]) {
+			X.push_back(x);
+		}
+		std::sort(X.begin(), X.end());
+		return X;
+	};
+	auto flat = [&](size_t i) { // one side and one layer
+		std::set<int> sides, ls;
+		for (auto [x, s] : cl[i]) {
+			sides.insert(s);
+			ls.insert(m_layer[x]);
+		}
+		return sides.size() == 1 && ls.size() == 1;
+	};
+	auto around = [&](PSNode center, size_t i) { // the block X placed around center
+		if (flat(i)) {
+			return PSNode::make(K::P, {std::move(center), blockSubtree(members(i))});
+		}
+		return buildCluster(std::move(center), {cl[i]}, false); // N1
+	};
+	for (auto [m, i] : blocks) { // N5 for a block
+		std::vector<int> X = members(i), Y = I;
+		Y.insert(Y.end(), X.begin(), X.end());
+		if (consecutive(Y)) {
+			return buildClusters(around(inner, i), rest(i), templates);
+		}
+	}
+	for (auto [m, i] : blocks) { // N6 for a block
+		std::vector<int> X = members(i), Y;
+		for (int x : Lv) {
+			if (!std::binary_search(X.begin(), X.end(), x)) {
+				Y.push_back(x);
+			}
+		}
+		if (consecutive(Y)) {
+			return around(buildClusters(inner, rest(i), templates), i);
+		}
+	}
 	return v; // N3
 }
 
@@ -616,6 +672,44 @@ bool PSTree::forcedConsecutive(const std::vector<int>& X, const std::vector<int>
 		inX[x] = true;
 	}
 	return std::all_of(L.begin(), L.end(), [&](int y) { return inX[y] || excluded(m_D, X, y); });
+}
+
+PSNode PSTree::refine(const PSNode& v) const {
+	if (v.kind == PSNode::Kind::Leaf) {
+		return v;
+	}
+	if (v.count(PSNode::Kind::S) > 0) { // refine below: the inner block of an S-node, children
+		PSNode w = v;
+		for (PSNode& c : w.children) {
+			c = refine(c);
+		}
+		return w;
+	}
+	std::vector<std::vector<int>> sets;
+	std::function<void(const PSNode&)> collect = [&](const PSNode& u) {
+		if (u.kind == PSNode::Kind::Leaf) {
+			return;
+		}
+		sets.push_back(u.leaves());
+		if (u.kind == PSNode::Kind::C) {
+			for (size_t i = 0; i + 1 < u.children.size(); ++i) {
+				std::vector<int> pair = u.children[i].leaves();
+				auto b = u.children[i + 1].leaves();
+				pair.insert(pair.end(), b.begin(), b.end());
+				sets.push_back(pair);
+			}
+		}
+		for (const PSNode& c : u.children) {
+			collect(c);
+		}
+	};
+	collect(v);
+	std::vector<int> L = v.leaves();
+	std::sort(L.begin(), L.end());
+	for (auto& B : ballsOn(L)) {
+		sets.push_back(B);
+	}
+	return pcTreeOf(L, sets);
 }
 
 bool PSTree::implied(const std::vector<int>& leaves, const std::vector<std::vector<int>>& sets,
