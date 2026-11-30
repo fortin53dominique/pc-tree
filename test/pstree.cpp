@@ -229,6 +229,7 @@ go_bandit([]() {
 				PSNode v4 = recurse(D, p, v2, RecursivePivot::Corner);
 				AssertThat(sElements(v3), IsLessThanOrEqualTo(sElements(v2)));
 				PSNode v5 = T2.normalize(true, true, true);
+				PSNode v6 = recurse(D, p, v5, RecursivePivot::End, 5, true);
 				AssertThat(T2.contradiction(), IsFalse());
 				snodes += v.count(PSNode::Kind::S) > 0;
 				++cases;
@@ -250,6 +251,7 @@ go_bandit([]() {
 							AssertThat(T2.admits(v3, o), IsTrue()); // recursive PSTrees
 							AssertThat(T2.admits(v4, o), IsTrue());
 							AssertThat(T2.admits(v5, o), IsTrue()); // exclusion certificates
+							AssertThat(T2.admits(v6, o), IsTrue()); // recursion with certificates
 						}
 					} while (std::next_permutation(o.begin(), o.end()));
 					++checked;

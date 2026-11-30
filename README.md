@@ -115,8 +115,10 @@ elements left in S-nodes drop from 91 to 0 with 5 % missing entries, from 170 to
 every row restricted to its known entries in the sector that the certificate makes consecutive: on
 ultrametrics of 200 elements with 10 % missing entries, the orders of the P- and C-nodes drop from
 10^167 to 10^90 (at most 0.13 s per instance). Recursive PSTrees on the blocks of the S-nodes (`recurse`, pivot chosen
-arbitrarily or as a corner) are sound but gain almost nothing: around another pivot, the rest of a
-one-layer ultrametric cluster is again a single layer.
+arbitrarily, as a corner, or at an end certified by `forcedConsecutive`, trees normalized with the
+certificates) are sound but gain almost nothing: around another pivot, the rest of a one-layer
+ultrametric cluster is again a single layer, and the S-nodes left with many missing entries have no
+row known on their whole block to serve as a pivot.
 
 ## Julia interface (`pq_tree`)
 

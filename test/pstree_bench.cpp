@@ -14,7 +14,7 @@
  * Usage: pstree_bench [instances per size, default 5] [random|plateau|ultrametric|all, default all]
  *                     [complete|incomplete, default complete: rows used by inferLocal and,
  *                      for incomplete, the rows known on each S-node by normalize]
- *                     [none|complete|corner, default none: pivot of the recursive PSTrees]
+ *                     [none|complete|corner|end, default none: pivot of the recursive PSTrees]
  *                     [exclusion: N5-N7 also accept the sets certified by forcedConsecutive]
  */
 #include <pctree/PSTree.h>
@@ -136,7 +136,10 @@ int main(int argc, char* argv[]) {
 					PSNode v = T.normalize(true, incomplete, exclusion);
 					if (rec != "none") {
 						v = recurse(D, p, v,
-								rec == "corner" ? RecursivePivot::Corner : RecursivePivot::Complete);
+								rec == "corner"	 ? RecursivePivot::Corner
+										: rec == "end" ? RecursivePivot::End
+													   : RecursivePivot::Complete,
+								5, exclusion);
 					}
 					auto t1 = std::chrono::steady_clock::now();
 					ms += std::chrono::duration<double, std::milli>(t1 - t0).count();

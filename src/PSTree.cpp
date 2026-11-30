@@ -758,36 +758,58 @@ PSNode relabel(const PSNode& v, const std::vector<int>& lab) {
 }
 }
 
-PSNode recurse(const Matrix& D, int p, const PSNode& v, RecursivePivot pivot, int depth) {
+PSNode recurse(const Matrix& D, int p, const PSNode& v, RecursivePivot pivot, int depth,
+		bool exclusion) {
 	PSNode w = v;
 	for (PSNode& c : w.children) {
-		c = recurse(D, p, c, pivot, depth);
+		c = recurse(D, p, c, pivot, depth, exclusion);
 	}
 	if (w.kind != PSNode::Kind::S || depth <= 0) {
 		return w;
 	}
 	std::vector<int> L = w.leaves();
 	std::sort(L.begin(), L.end());
-	int best = -1;
-	Dist bestMax = -1;
+	std::vector<int> cand;
 	for (int q : L) {
-		if (q == p || std::any_of(L.begin(), L.end(), [&](int z) { return D[q][z] == MISSING; })) {
-			continue;
-		}
-		Dist mx = 0;
-		for (int z : L) {
-			mx = std::max(mx, D[q][z]);
-		}
-		if (best < 0 || (pivot == RecursivePivot::Corner && mx > bestMax)) {
-			best = q;
-			bestMax = mx;
-		}
-		if (pivot == RecursivePivot::Complete) {
-			break;
+		if (q != p && std::none_of(L.begin(), L.end(), [&](int z) { return D[q][z] == MISSING; })) {
+			cand.push_back(q);
 		}
 	}
-	if (best < 0) {
+	if (cand.empty()) {
 		return w;
+	}
+	int best = cand.front();
+	if (pivot != RecursivePivot::Complete) {
+		bool found = false;
+		if (pivot == RecursivePivot::End) { // an end certified by the exclusion certificate
+			PSTree outer(D, p);
+			for (int q : cand) {
+				std::vector<int> rest;
+				for (int z : L) {
+					if (z != q) {
+						rest.push_back(z);
+					}
+				}
+				if (outer.forcedConsecutive(rest, L)) {
+					best = q;
+					found = true;
+					break;
+				}
+			}
+		}
+		if (!found) { // corner: largest value on the block
+			Dist bestMax = -1;
+			for (int q : cand) {
+				Dist mx = 0;
+				for (int z : L) {
+					mx = std::max(mx, D[q][z]);
+				}
+				if (mx > bestMax) {
+					best = q;
+					bestMax = mx;
+				}
+			}
+		}
 	}
 	size_t m = L.size();
 	Matrix sub(m, std::vector<Dist>(m));
@@ -803,7 +825,7 @@ PSNode recurse(const Matrix& D, int p, const PSNode& v, RecursivePivot pivot, in
 	PSTree T(sub, pl);
 	T.insertAllRows();
 	T.inferLocal(true);
-	PSNode u = recurse(sub, pl, T.normalize(true, true), pivot, depth - 1);
+	PSNode u = recurse(sub, pl, T.normalize(true, true, exclusion), pivot, depth - 1, exclusion);
 	return sElements(u) < sElements(w) ? relabel(u, L) : w;
 }
 

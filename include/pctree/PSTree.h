@@ -178,7 +178,8 @@ private:
 //! Pivot of a recursive PSTree within the block of an S-node.
 enum class RecursivePivot {
 	Complete, //!< the first element other than p whose row is known on the block
-	Corner //!< among them, one whose row reaches the largest value on the block
+	Corner, //!< among them, one whose row reaches the largest value on the block
+	End //!< among them, one certified at an end of the block (the other leaves forced consecutive), else Corner
 };
 
 /**
@@ -189,9 +190,13 @@ enum class RecursivePivot {
  * (incomplete rows used, rows known on blocks) is a sound replacement. It is
  * kept when it has fewer elements in S-nodes; the recursion goes on in its
  * S-nodes, up to \p depth levels. A corner pivot (largest value of the
- * block, an end candidate by the corner lemma) puts most elements on one side.
+ * block, an end candidate by the corner lemma) puts most elements on one side;
+ * an end pivot, certified by forcedConsecutive on the other leaves, puts them
+ * all on one side. With \p exclusion, the recursive trees are normalized with
+ * the exclusion certificates.
  */
-PSNode recurse(const Matrix& D, int p, const PSNode& v, RecursivePivot pivot, int depth = 5);
+PSNode recurse(const Matrix& D, int p, const PSNode& v, RecursivePivot pivot, int depth = 5,
+		bool exclusion = false);
 
 //! Number of elements in the S-nodes of a tree.
 int sElements(const PSNode& v);
