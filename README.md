@@ -71,6 +71,34 @@ tree.uniqueID()
 tree.makeConsecutive([leaves.at(3), leaves.at(4), leaves.at(5)])
 ```
 
+## PSTree: S-nodes for Robinson dissimilarities with missing entries
+
+`include/pctree/PSTree.h` extends the PC-tree with S-nodes (sector nodes). Around a pivot `p`
+whose row is complete, the side relation of two elements (same side of `p`, opposite sides, or
+undecided) groups them into sectors, kept by a union-find with parity; an undecided element is a
+one-element sector. Rows are inserted one at a time (`insertRow`), the balls of the complete rows
+add parity constraints (`inferLocal`), and `normalize` builds a tree of leaves, P-, C- and S-nodes:
+a cluster of a single sector is a C-node, undecided elements of one layer of `d(p,.)` a P-node,
+other clusters stay S-nodes unless an undecided element is forced next to the inner block or to an
+end (checked with a PC-tree of the balls). The orders of the tree contain every order compatible
+with the known entries; without missing entries it is a PC-tree in all the instances tested.
+
+```c++
+#include <pctree/PSTree.h>
+using namespace pc_tree::ps;
+
+Matrix D {{0, 1, 2, 1}, {1, 0, MISSING, 1}, {2, MISSING, 0, 1}, {1, 1, 1, 0}};
+PSTree T(D, 0);                          // pivot p = first element (0-based)
+T.insertAllRows();
+T.inferLocal();
+std::cout << T.normalize().canonical();  // S{1;{2+},{3+,4+}}: one S-node, two sectors
+```
+
+`test/pstree.cpp` checks the trees against the Julia prototype (`experiments/pstree*.jl` of the
+robinson repository) on 1200 exported instances (`test/data/pstree_cases.txt`) and, up to 7
+elements, that every compatible order is an order of the tree; `pstree_bench` measures the time
+and the size of the trees on larger random instances.
+
 ## Julia interface (`pq_tree`)
 
 The folder [`pq_tree`](./pq_tree) wraps the PC-tree in a Julia module through [CxxWrap.jl](https://github.com/JuliaInterop/CxxWrap.jl):

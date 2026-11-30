@@ -1,0 +1,234 @@
+/** \file
+ * \brief Tests of the PSTree (S-nodes): reference examples, agreement with the
+ * Julia prototype (robinson/experiments/pstree.jl) on exported instances, and
+ * soundness (every compatible order is an order of the normalized tree).
+ */
+#include <pctree/PSTree.h>
+
+#include <algorithm>
+#include <fstream>
+#include <numeric>
+#include <set>
+
+#include <bandit/bandit.h>
+
+using namespace pc_tree::ps;
+using namespace snowhouse;
+using namespace bandit;
+
+namespace {
+
+std::string normalized(const Matrix& D, int p, bool templates = true) {
+	PSTree T(D, p);
+	T.insertAllRows();
+	T.inferLocal();
+	return T.normalize(templates).canonical();
+}
+
+Matrix withMissing(Matrix D, std::vector<std::pair<int, int>> missing) {
+	for (auto [i, j] : missing) {
+		D[i][j] = D[j][i] = MISSING;
+	}
+	return D;
+}
+
+//! Whether \p order is compatible with the known entries (both entries of each inequality known).
+bool compatible(const std::vector<int>& o, const Matrix& D) {
+	auto violates = [](Dist far, Dist a, Dist b) {
+		return far != MISSING && ((a != MISSING && far < a) || (b != MISSING && far < b));
+	};
+	size_t n = o.size();
+	for (size_t a = 0; a < n; ++a) {
+		for (size_t b = a + 1; b < n; ++b) {
+			for (size_t c = b + 1; c < n; ++c) {
+				int x = o[a], y = o[b], z = o[c];
+				if (violates(D[x][z], D[x][y], D[y][z]) || violates(D[z][x], D[z][y], D[y][x])) {
+					return false;
+				}
+			}
+		}
+	}
+	return true;
+}
+
+using Order = std::vector<int>;
+
+//! All orders of a node, both directions (layers from row p for the S-nodes).
+std::vector<Order> orders(const PSNode& v, const std::vector<int>& layer) {
+	using K = PSNode::Kind;
+	if (v.kind == K::Leaf) {
+		return {{v.leaf}};
+	}
+	auto concat = [](const std::vector<Order>& A, const std::vector<Order>& B) {
+		std::vector<Order> out;
+		for (const Order& a : A) {
+			for (const Order& b : B) {
+				Order o = a;
+				o.insert(o.end(), b.begin(), b.end());
+				out.push_back(o);
+			}
+		}
+		return out;
+	};
+	if (v.kind == K::P || v.kind == K::C) {
+		std::vector<std::vector<Order>> ch;
+		for (const PSNode& c : v.children) {
+			ch.push_back(orders(c, layer));
+		}
+		std::vector<std::vector<size_t>> arrangements;
+		std::vector<size_t> idx(ch.size());
+		std::iota(idx.begin(), idx.end(), 0);
+		if (v.kind == K::P) {
+			do {
+				arrangements.push_back(idx);
+			} while (std::next_permutation(idx.begin(), idx.end()));
+		} else {
+			arrangements.push_back(idx);
+			std::reverse(idx.begin(), idx.end());
+			arrangements.push_back(idx);
+		}
+		std::vector<Order> out;
+		for (const auto& arr : arrangements) {
+			std::vector<Order> acc {{}};
+			for (size_t i : arr) {
+				acc = concat(acc, ch[i]);
+			}
+			out.insert(out.end(), acc.begin(), acc.end());
+		}
+		return out;
+	}
+	// S-node: orientation of each sector, merge each side by layer, ties free
+	std::set<int> ids;
+	for (const auto& e : v.elems) {
+		ids.insert(e.sector);
+	}
+	std::vector<int> sec(ids.begin(), ids.end());
+	auto sideOrders = [&](std::vector<int> side) {
+		std::sort(side.begin(), side.end(), [&](int a, int b) { return layer[a] < layer[b]; });
+		std::vector<Order> acc {{}};
+		for (size_t i = 0; i < side.size();) {
+			size_t j = i;
+			while (j < side.size() && layer[side[j]] == layer[side[i]]) {
+				++j;
+			}
+			Order g(side.begin() + i, side.begin() + j);
+			std::sort(g.begin(), g.end());
+			std::vector<Order> gs;
+			do {
+				gs.push_back(g);
+			} while (std::next_permutation(g.begin(), g.end()));
+			acc = concat(acc, gs);
+			i = j;
+		}
+		return acc;
+	};
+	std::vector<Order> out;
+	for (const Order& inner : orders(v.children.front(), layer)) {
+		for (int bits = 0; bits < (1 << sec.size()); ++bits) {
+			std::vector<int> L, R;
+			for (const auto& e : v.elems) {
+				int k = static_cast<int>(std::find(sec.begin(), sec.end(), e.sector) - sec.begin());
+				((e.side ^ ((bits >> k) & 1)) == 0 ? R : L).push_back(e.x);
+			}
+			for (Order l : sideOrders(L)) {
+				std::reverse(l.begin(), l.end());
+				for (const Order& r : sideOrders(R)) {
+					Order o = l;
+					o.insert(o.end(), inner.begin(), inner.end());
+					o.insert(o.end(), r.begin(), r.end());
+					out.push_back(o);
+				}
+			}
+		}
+	}
+	return out;
+}
+
+std::vector<int> layers(const Matrix& D, int p) {
+	std::vector<Dist> vals;
+	for (size_t x = 0; x < D.size(); ++x) {
+		if (static_cast<int>(x) != p) {
+			vals.push_back(D[p][x]);
+		}
+	}
+	std::sort(vals.begin(), vals.end());
+	vals.erase(std::unique(vals.begin(), vals.end()), vals.end());
+	std::vector<int> layer(D.size(), 0);
+	for (size_t x = 0; x < D.size(); ++x) {
+		if (static_cast<int>(x) != p) {
+			layer[x] = static_cast<int>(std::lower_bound(vals.begin(), vals.end(), D[p][x]) - vals.begin());
+		}
+	}
+	return layer;
+}
+
+}
+
+go_bandit([]() {
+	describe("PSTree", []() {
+		it("represents the one-missing-entry counterexample by a single S-node", []() {
+			Matrix D = withMissing({{0, 1, 2, 1}, {1, 0, 0, 1}, {2, 0, 0, 1}, {1, 1, 1, 0}}, {{1, 2}});
+			AssertThat(normalized(D, 0), Equals("S{1;{2+},{3+,4+}}"));
+		});
+		it("gives a C-node for a path metric", []() {
+			Matrix D {{0, 1, 2, 3}, {1, 0, 1, 2}, {2, 1, 0, 1}, {3, 2, 1, 0}};
+			AssertThat(normalized(D, 1), Equals("[1,2,3,4]"));
+		});
+		it("gives a P-node when all distances are equal", []() {
+			Matrix D {{0, 1, 1, 1}, {1, 0, 1, 1}, {1, 1, 0, 1}, {1, 1, 1, 0}};
+			AssertThat(normalized(D, 0), Equals("(1,2,3,4)"));
+		});
+		it("absorbs an undecided element next to the inner block (N5)", []() {
+			Matrix D {{0, 1, 2, 2}, {1, 0, 1, 1}, {2, 1, 0, 1}, {2, 1, 1, 0}};
+			AssertThat(normalized(D, 3, false), Equals("S{4;{1+,2+},{3+}}"));
+			AssertThat(normalized(D, 3), Equals("[(3,4),2,1]"));
+		});
+		it("puts an undecided element at an end outside (N6)", []() {
+			Matrix D {{0, 2, 2, 2}, {2, 0, 1, 2}, {2, 1, 0, 1}, {2, 2, 1, 0}};
+			AssertThat(normalized(D, 3, false), Equals("S{4;{1+},{2+,3+}}"));
+			AssertThat(normalized(D, 3), Equals("(1,[2,3,4])"));
+		});
+		it("detects an odd cycle of side relations", []() {
+			// x=1, y=2, z=3 around p=0: 1,2 same side, 2,3 same side, 1,3 opposite
+			Matrix D {{0, 5, 5, 5}, {5, 0, 1, 9}, {5, 1, 0, 1}, {5, 9, 1, 0}};
+			PSTree T(D, 0);
+			AssertThat(T.insertAllRows(), IsFalse());
+			AssertThat(T.contradiction(), IsTrue());
+		});
+		it("agrees with the Julia prototype and contains every compatible order", []() {
+			std::ifstream in(PSTREE_TEST_DATA);
+			AssertThat(in.good(), IsTrue());
+			Matrix D;
+			int p, cases = 0, snodes = 0, checked = 0;
+			while (readMatrix(in, D, p)) {
+				std::string expected;
+				in >> expected;
+				PSTree T(D, p);
+				T.insertAllRows();
+				T.inferLocal();
+				PSNode v = T.normalize();
+				AssertThat(v.canonical(), Equals(expected));
+				snodes += v.count(PSNode::Kind::S) > 0;
+				++cases;
+				if (D.size() <= 7) {
+					auto layer = layers(D, p);
+					std::set<Order> F;
+					for (const Order& o : orders(v, layer)) {
+						F.insert(o);
+					}
+					Order o(D.size());
+					std::iota(o.begin(), o.end(), 0);
+					do {
+						if (compatible(o, D)) {
+							AssertThat(F.count(o), Equals(1u));
+						}
+					} while (std::next_permutation(o.begin(), o.end()));
+					++checked;
+				}
+			}
+			AssertThat(cases, Equals(1200));
+			AssertThat(snodes, IsGreaterThan(0));
+			AssertThat(checked, IsGreaterThan(500));
+		});
+	});
+});
