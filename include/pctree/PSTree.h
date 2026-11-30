@@ -47,6 +47,7 @@
 #include <iosfwd>
 #include <cstddef>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -92,13 +93,38 @@ struct PSNode {
 	//! Number of nodes of the given kind in the subtree.
 	int count(Kind k) const;
 	/**
-	 * Canonical form, shared with the Julia prototype (labels 1-based): leaves
-	 * by label, P-node children sorted (a node with two children is written as a
-	 * P-node), C-node read in its smaller direction,
-	 * S-node sectors with their smallest element on side + and sorted.
+	 * Canonical word, shared with the Julia prototype (labels 1-based): a leaf by
+	 * its label, a P-node in parentheses with its children sorted (a node with two
+	 * children is written as a P-node), a C-node in brackets read in its smaller
+	 * direction, an S-node in curly braces, {inner;{x+,y-,...},...}, its sectors
+	 * with their smallest element of parity + and sorted.
 	 */
-	std::string canonical() const;
+	std::string canonical() const { return word(false); }
+	/**
+	 * Canonical word; with \p withLayers, every element of an S-node also carries
+	 * its layer, x+_l (l the rank of its layer, from 0), so that the word can be
+	 * read back without the matrix.
+	 */
+	std::string word(bool withLayers) const;
 };
+
+/**
+ * Reads a word of the grammar
+ *   tree   ::= label | ( tree , ... , tree ) | [ tree , ... , tree ] | { tree ; sector , ... , sector }
+ *   sector ::= { label sign [ _ layer ] , ... }      sign ::= + | -
+ * (labels 1-based, spaces allowed, an optional S before an S-node's brace accepted).
+ * A P- or C-node with a single child is that child. Every label must occur once.
+ * Elements written without a layer get layer 0. Throws std::invalid_argument on a
+ * malformed word, with the position.
+ */
+PSNode parsePSTree(const std::string& word);
+
+/**
+ * Reads a word as above and gives every element of an S-node written without a
+ * layer the layer of d(p,.) (with d(.,p), as PSTree does) for the pivot \p p of
+ * the matrix \p D: all S-nodes are then taken around p, as those of normalize.
+ */
+PSNode parsePSTree(const std::string& word, const Matrix& D, int p);
 
 class PSTree {
 public:
@@ -168,6 +194,8 @@ public:
 	bool admits(const PSNode& v, const std::vector<int>& order) const;
 
 	int pivot() const { return m_p; }
+	//! Layer of x for the pivot (rank of (d(p,x), d(x,p)), or of d(p,x)).
+	int layer(int x) const { return m_layer[x]; }
 
 private:
 	using Sector = std::vector<std::pair<int, int>>;

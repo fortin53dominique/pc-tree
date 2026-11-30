@@ -231,7 +231,7 @@ go_bandit([]() {
 	describe("PSTree", []() {
 		it("represents the one-missing-entry counterexample by a single S-node", []() {
 			Matrix D = withMissing({{0, 1, 2, 1}, {1, 0, 0, 1}, {2, 0, 0, 1}, {1, 1, 1, 0}}, {{1, 2}});
-			AssertThat(normalized(D, 0), Equals("S{1;{2+},{3+,4+}}"));
+			AssertThat(normalized(D, 0), Equals("{1;{2+},{3+,4+}}"));
 		});
 		it("gives a C-node for a path metric", []() {
 			Matrix D {{0, 1, 2, 3}, {1, 0, 1, 2}, {2, 1, 0, 1}, {3, 2, 1, 0}};
@@ -243,17 +243,17 @@ go_bandit([]() {
 		});
 		it("absorbs an undecided element next to the inner block (N5)", []() {
 			Matrix D {{0, 1, 2, 2}, {1, 0, 1, 1}, {2, 1, 0, 1}, {2, 1, 1, 0}};
-			AssertThat(normalized(D, 3, false), Equals("S{4;{1+,2+},{3+}}"));
+			AssertThat(normalized(D, 3, false), Equals("{4;{1+,2+},{3+}}"));
 			AssertThat(normalized(D, 3), Equals("[(3,4),2,1]"));
 		});
 		it("puts an undecided element at an end outside (N6)", []() {
 			Matrix D {{0, 2, 2, 2}, {2, 0, 1, 2}, {2, 1, 0, 1}, {2, 2, 1, 0}};
-			AssertThat(normalized(D, 3, false), Equals("S{4;{1+},{2+,3+}}"));
+			AssertThat(normalized(D, 3, false), Equals("{4;{1+},{2+,3+}}"));
 			AssertThat(normalized(D, 3), Equals("(1,[2,3,4])"));
 		});
 		it("gives the PQ-tree of an ultrametric (N7)", []() {
 			Matrix D {{0, 8, 8, 8}, {8, 0, 8, 8}, {8, 8, 0, 7}, {8, 8, 7, 0}};
-			AssertThat(normalized(D, 0, false), Equals("S{1;{2+},{3+,4+}}"));
+			AssertThat(normalized(D, 0, false), Equals("{1;{2+},{3+,4+}}"));
 			AssertThat(normalized(D, 0), Equals("((3,4),1,2)"));
 			Matrix E {{0, 15, 17, 17, 17, 17, 17, 18, 18}, {15, 0, 17, 17, 17, 17, 17, 18, 18},
 					{17, 17, 0, 17, 17, 17, 17, 18, 18}, {17, 17, 17, 0, 16, 17, 17, 18, 18},
@@ -330,6 +330,28 @@ go_bandit([]() {
 			AssertThat(checked, Equals(900));
 			AssertThat(pc, Equals(complete)); // a PC-tree without missing entries
 		});
+		it("reads and writes the curly-brace notation", []() {
+			Matrix D = withMissing({{0, 1, 2, 1}, {1, 0, 0, 1}, {2, 0, 0, 1}, {1, 1, 1, 0}}, {{1, 2}});
+			PSNode v = parsePSTree("{ 1 ; {2+}, {4+, 3+} }", D, 0);
+			AssertThat(v.canonical(), Equals("{1;{2+},{3+,4+}}"));
+			AssertThat(v.word(true), Equals("{1;{2+_0},{3+_1,4+_0}}"));
+			PSTree T(D, 0);
+			int admitted = 0;
+			std::vector<int> o {0, 1, 2, 3};
+			do {
+				if (o.front() < o.back()) {
+					admitted += T.admits(v, o);
+				}
+			} while (std::next_permutation(o.begin(), o.end()));
+			AssertThat(admitted, Equals(3)); // 1243, 1423, 2143
+			AssertThat(parsePSTree("{1;{2-},{3-,4-}}", D, 0).canonical(), Equals("{1;{2+},{3+,4+}}"));
+			AssertThat(parsePSTree("S{1;{2+},{3+,4+}}", D, 0).canonical(), Equals("{1;{2+},{3+,4+}}"));
+			AssertThat(parsePSTree("[5,4,(3,2),1]").canonical(), Equals("[1,(2,3),4,5]"));
+			AssertThat(parsePSTree("((1))").canonical(), Equals("1"));
+			for (std::string bad : {"(1,2", "{1;{2}}", "{1;}", "(1,1)", "[0,1]", "(1,2))", "x"}) {
+				AssertThrows(std::invalid_argument, parsePSTree(bad));
+			}
+		});
 		it("detects an odd cycle of side relations", []() {
 			// x=1, y=2, z=3 around p=0: 1,2 same side, 2,3 same side, 1,3 opposite
 			Matrix D {{0, 5, 5, 5}, {5, 0, 1, 9}, {5, 1, 0, 1}, {5, 9, 1, 0}};
@@ -351,6 +373,12 @@ go_bandit([]() {
 				T.inferLocal();
 				PSNode v = T.normalize();
 				AssertThat(v.canonical(), Equals(expected));
+				// notation: the word read back gives the same word and the same orders
+				PSNode back = parsePSTree(expected, D, p);
+				AssertThat(back.canonical(), Equals(expected));
+				std::string layered = v.word(true);
+				PSNode backLayered = parsePSTree(layered);
+				AssertThat(backLayered.word(true), Equals(layered));
 				PSTree T2(D, p);
 				T2.insertAllRows();
 				T2.inferLocal(true);
@@ -388,6 +416,8 @@ go_bandit([]() {
 							AssertThat(F.count(o), Equals(1u));
 						}
 						AssertThat(T.admits(v, o), Equals(F.count(o) == 1));
+						AssertThat(T.admits(back, o), Equals(F.count(o) == 1));
+						AssertThat(T.admits(backLayered, o), Equals(F.count(o) == 1));
 						if (compatible(o, D)) { // corner lemma: incomplete rows, rows known on the blocks
 							AssertThat(T2.admits(v2, o), IsTrue());
 							AssertThat(T2.admits(v3, o), IsTrue()); // recursive PSTrees

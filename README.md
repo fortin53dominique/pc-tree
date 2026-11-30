@@ -93,7 +93,18 @@ Matrix D {{0, 1, 2, 1}, {1, 0, MISSING, 1}, {2, MISSING, 0, 1}, {1, 1, 1, 0}};
 PSTree T(D, 0);                          // pivot p = first element (0-based)
 T.insertAllRows();
 T.inferLocal();
-std::cout << T.normalize().canonical();  // S{1;{2+},{3+,4+}}: one S-node, two sectors
+std::cout << T.normalize().canonical();  // {1;{2+},{3+,4+}}: one S-node, two sectors
+```
+
+Trees are written as words: a leaf by its label (from 1), a P-node in parentheses, a C-node in
+brackets, an S-node in curly braces `{inner;{x+,y-,...},...}`, the signs being the parities within
+each sector. `canonical()` writes the canonical word, `word(true)` adds the layers (`x+_l`) so that
+the word stands alone, and `parsePSTree(word)` or `parsePSTree(word, D, p)` (layers from the matrix
+and the pivot) reads it back, throwing `std::invalid_argument` on a malformed word:
+
+```c++
+PSNode v = parsePSTree("{1;{2+},{3+,4+}}", D, 0);  // the S-node above
+std::string w = v.word(true);                     // "{1;{2+_0},{3+_1,4+_0}}"
 ```
 
 `test/pstree.cpp` checks the trees against the Julia prototype (`experiments/pstree*.jl` of the
