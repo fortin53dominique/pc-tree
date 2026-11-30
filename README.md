@@ -106,7 +106,19 @@ Since the known entries of a row do not decrease away from it on each side (its 
 corners farthest from the diagonal), `inferLocal(true)` also uses the balls of the incomplete rows
 restricted to their known entries, and `normalize(true, true)` the rows known on the leaves of each
 S-node; with 10 % missing entries, this roughly halves the S-nodes of ultrametrics up to 100
-elements, but a large S-node is rarely covered by a single row.
+elements, but a large S-node is rarely covered by a single row. `normalize(true, true, true)` also
+accepts the sets certified by `forcedConsecutive`: y cannot lie between a and b when d(a,b) is known
+and d(a,y) or d(b,y) is known and larger (the larger values stay in the corners), so X is
+consecutive when, for every y outside X, these pairs connect X. On ultrametrics of 200 elements, the
+elements left in S-nodes drop from 91 to 0 with 5 % missing entries, from 170 to 36 with 10 %, from
+143 to 35 with 30 %. With this option, the PQ-subtree of a sector in N7 also uses the balls of
+every row restricted to its known entries in the sector that the certificate makes consecutive: on
+ultrametrics of 200 elements with 10 % missing entries, the orders of the P- and C-nodes drop from
+10^167 to 10^90 (at most 0.13 s per instance). Recursive PSTrees on the blocks of the S-nodes (`recurse`, pivot chosen
+arbitrarily, as a corner, or at an end certified by `forcedConsecutive`, trees normalized with the
+certificates) are sound but gain almost nothing: around another pivot, the rest of a one-layer
+ultrametric cluster is again a single layer, and the S-nodes left with many missing entries have no
+row known on their whole block to serve as a pivot.
 
 ## Julia interface (`pq_tree`)
 

@@ -68,6 +68,7 @@ struct PSNode {
 		int x; //!< element
 		int sector; //!< sector index within the S-node
 		int side; //!< side relative to the sector: 0 or 1
+		int layer = 0; //!< layer of d(pivot, x) for the pivot of this S-node
 	};
 
 	Kind kind = Kind::Leaf;
@@ -121,8 +122,21 @@ public:
 	 * are known on the leaves of the S-node (or of the sector of N7): these
 	 * leaves form an interval of the order, so by the corner lemma the balls of
 	 * such a row restricted to them are intervals of the restricted order.
+	 * With \p exclusion, a set is also accepted as consecutive when
+	 * forcedConsecutive certifies it, and the PQ-subtree of a sector in N7 also
+	 * uses the balls of every row restricted to its known entries in the sector
+	 * that the certificate makes consecutive within the sector.
 	 */
-	PSNode normalize(bool templates = true, bool blockRows = false);
+	PSNode normalize(bool templates = true, bool blockRows = false, bool exclusion = false);
+
+	/**
+	 * Exclusion certificate: whether X (contained in the block \p L, an interval
+	 * of every compatible order) is consecutive in every compatible order. By the
+	 * corner lemma, y cannot lie between a and b if d(a,b) is known and d(a,y) or
+	 * d(b,y) is known and larger. If, for every y of L outside X, the pairs of X
+	 * that exclude y connect X, y cannot split X. Uses known entries only.
+	 */
+	bool forcedConsecutive(const std::vector<int>& X, const std::vector<int>& L) const;
 
 	/**
 	 * Whether the linear order \p order (of all elements) is an order of the
@@ -158,7 +172,34 @@ private:
 	std::vector<int> m_layer;
 	bool m_contradiction = false;
 	bool m_blockRows = false;
+	bool m_exclusion = false;
 };
+
+//! Pivot of a recursive PSTree within the block of an S-node.
+enum class RecursivePivot {
+	Complete, //!< the first element other than p whose row is known on the block
+	Corner, //!< among them, one whose row reaches the largest value on the block
+	End //!< among them, one certified at an end of the block (the other leaves forced consecutive), else Corner
+};
+
+/**
+ * Replaces the S-nodes of \p v (normalized tree of pivot \p p) by recursive
+ * PSTrees: the leaves of an S-node form an interval of every compatible order,
+ * whose restriction is compatible with the submatrix of the block, so the PSTree
+ * of the submatrix around a pivot p' != p whose row is known on the block
+ * (incomplete rows used, rows known on blocks) is a sound replacement. It is
+ * kept when it has fewer elements in S-nodes; the recursion goes on in its
+ * S-nodes, up to \p depth levels. A corner pivot (largest value of the
+ * block, an end candidate by the corner lemma) puts most elements on one side;
+ * an end pivot, certified by forcedConsecutive on the other leaves, puts them
+ * all on one side. With \p exclusion, the recursive trees are normalized with
+ * the exclusion certificates.
+ */
+PSNode recurse(const Matrix& D, int p, const PSNode& v, RecursivePivot pivot, int depth = 5,
+		bool exclusion = false);
+
+//! Number of elements in the S-nodes of a tree.
+int sElements(const PSNode& v);
 
 //! Reads a matrix written with "*" for missing entries; returns false at end of input.
 bool readMatrix(std::istream& is, Matrix& D, int& p);

@@ -14,10 +14,13 @@
  * Usage: pstree_bench [instances per size, default 5] [random|plateau|ultrametric|all, default all]
  *                     [complete|incomplete, default complete: rows used by inferLocal and,
  *                      for incomplete, the rows known on each S-node by normalize]
+ *                     [none|complete|corner|end, default none: pivot of the recursive PSTrees]
+ *                     [exclusion: N5-N7 also accept the sets certified by forcedConsecutive]
  */
 #include <pctree/PSTree.h>
 
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <iomanip>
 #include <iostream>
@@ -101,15 +104,17 @@ int main(int argc, char* argv[]) {
 	int reps = argc > 1 ? std::atoi(argv[1]) : 5;
 	std::string which = argc > 2 ? argv[2] : "all";
 	bool incomplete = argc > 3 && std::string(argv[3]) == "incomplete";
+	std::string rec = argc > 4 ? argv[4] : "none";
+	bool exclusion = argc > 5 && std::string(argv[5]) == "exclusion";
 	std::mt19937 rng(34);
-	std::cout << "generator      n  missing |   ms/inst  sectors  S-nodes  S-elems  P-nodes  C-nodes  admitted\n";
+	std::cout << "generator      n  missing |   ms/inst  sectors  S-nodes  S-elems  P-nodes  C-nodes  log10(PC orders)  admitted\n";
 	for (std::string kind : {"random", "plateau", "ultrametric"}) {
 		if (which != "all" && which != kind) {
 			continue;
 		}
 		for (int n : {20, 50, 100, 200}) {
-			for (double rate : {0.0, 0.1, 0.3, 0.5}) {
-				double ms = 0, secs = 0, S = 0, SE = 0, P = 0, C = 0;
+			for (double rate : {0.0, 0.05, 0.1, 0.3, 0.5}) {
+				double ms = 0, secs = 0, S = 0, SE = 0, P = 0, C = 0, lo = 0;
 				int admitted = 0;
 				for (int r = 0; r < reps; ++r) {
 					Matrix D = kind == "random" ? randomRobinson(n, 2, rng)
@@ -128,7 +133,14 @@ int main(int argc, char* argv[]) {
 					PSTree T(D, p);
 					T.insertAllRows();
 					T.inferLocal(incomplete);
-					PSNode v = T.normalize(true, incomplete);
+					PSNode v = T.normalize(true, incomplete, exclusion);
+					if (rec != "none") {
+						v = recurse(D, p, v,
+								rec == "corner"	 ? RecursivePivot::Corner
+										: rec == "end" ? RecursivePivot::End
+													   : RecursivePivot::Complete,
+								5, exclusion);
+					}
 					auto t1 = std::chrono::steady_clock::now();
 					ms += std::chrono::duration<double, std::milli>(t1 - t0).count();
 					secs += T.sectors().size();
@@ -142,6 +154,20 @@ int main(int argc, char* argv[]) {
 					S += v.count(PSNode::Kind::S);
 					SE += selems(v);
 					P += v.count(PSNode::Kind::P);
+					// freedom of the P- and C-nodes: log10 of their number of orders
+					std::function<double(const PSNode&)> logOrders = [&](const PSNode& u) {
+						double l = 0;
+						if (u.kind == PSNode::Kind::P) {
+							l = std::lgamma(u.children.size() + 1.0) / std::log(10.0);
+						} else if (u.kind == PSNode::Kind::C) {
+							l = std::log10(2.0);
+						}
+						for (const PSNode& ch : u.children) {
+							l += logOrders(ch);
+						}
+						return l;
+					};
+					lo += logOrders(v);
 					C += v.count(PSNode::Kind::C);
 					std::vector<int> natural(n);
 					std::iota(natural.begin(), natural.end(), 0);
@@ -151,7 +177,8 @@ int main(int argc, char* argv[]) {
 						  << std::setw(8) << int(rate * 100) << "% |" << std::fixed
 						  << std::setprecision(1) << std::setw(10) << ms / reps << std::setw(9)
 						  << secs / reps << std::setw(9) << S / reps << std::setw(9) << SE / reps
-						  << std::setw(9) << P / reps << std::setw(9) << C / reps << std::setw(7)
+						  << std::setw(9) << P / reps << std::setw(9) << C / reps << std::setw(18)
+						  << lo / reps << std::setw(7)
 						  << admitted << "/" << reps << "\n";
 			}
 		}
