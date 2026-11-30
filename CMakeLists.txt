@@ -28,6 +28,7 @@ add_library(${PROJECT_NAME}
     src/PCTree_intersect.cpp
     src/PCTree_restriction.cpp
     src/PCTreeForest.cpp
+    src/PSTree.cpp
 )
 add_library(PCTree::PCTree ALIAS ${PROJECT_NAME})
 
@@ -80,7 +81,17 @@ if(PCTREE_BUILD_TESTS)
     target_link_libraries(tst PRIVATE ${PROJECT_NAME})
     target_include_directories(tst PRIVATE libraries/bandit libraries/bigint/src)
 
+    add_executable(test_pstree test/pstree.cpp test/bandit_main.cpp)
+    target_link_libraries(test_pstree PRIVATE ${PROJECT_NAME})
+    target_include_directories(test_pstree PRIVATE libraries/bandit)
+    target_compile_definitions(test_pstree PRIVATE
+        PSTREE_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/test/data/pstree_cases.txt")
+
+    add_executable(pstree_bench test/pstree_bench.cpp)
+    target_link_libraries(pstree_bench PRIVATE ${PROJECT_NAME})
+
     add_test(NAME test_suite COMMAND test_suite)
+    add_test(NAME test_pstree COMMAND test_pstree)
     add_test(NAME test-auto COMMAND test-auto)
     add_test(NAME tst COMMAND tst)
 endif()
