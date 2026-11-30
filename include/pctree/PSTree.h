@@ -100,14 +100,29 @@ public:
 	bool insertRow(int q);
 	//! Inserts every row but p.
 	bool insertAllRows();
-	//! N4: parity constraints of the balls of the complete rows. Returns the number of sector merges.
-	int inferLocal();
+	/**
+	 * N4: parity constraints of the balls of the complete rows (templates A and
+	 * B). With \p incomplete, also of the balls of the incomplete rows
+	 * restricted to their known entries, B = {z : d(q,z) known, d(q,z) <= r}:
+	 * the known entries of a row do not decrease away from it on each side
+	 * (its maxima lie in the corners farthest from the diagonal), so B is an
+	 * interval of the order restricted to the known entries of row q, which
+	 * contain p; the templates hold with y of known d(q,y) only.
+	 * Returns the number of sector merges.
+	 */
+	int inferLocal(bool incomplete = false);
 	//! Whether an odd cycle of side relations was found (D is not Robinson).
 	bool contradiction() const { return m_contradiction; }
 	//! Sectors: (element, side relative to the sector), by increasing smallest element.
 	std::vector<std::vector<std::pair<int, int>>> sectors();
-	//! Normalized tree: N1-N3, and N5-N6 when \p templates.
-	PSNode normalize(bool templates = true);
+	/**
+	 * Normalized tree: N1-N3, and N5-N7 when \p templates. N5-N7 use the balls
+	 * of the complete rows, or, with \p blockRows, of every row whose entries
+	 * are known on the leaves of the S-node (or of the sector of N7): these
+	 * leaves form an interval of the order, so by the corner lemma the balls of
+	 * such a row restricted to them are intervals of the restricted order.
+	 */
+	PSNode normalize(bool templates = true, bool blockRows = false);
 
 	/**
 	 * Whether the linear order \p order (of all elements) is an order of the
@@ -127,6 +142,8 @@ private:
 	bool unite(int x, int y, int rel);
 	std::vector<int> completeRows() const;
 	std::vector<std::vector<int>> balls() const;
+	//! Balls of the rows used on the leaves S (complete rows, or rows known on S), restricted to S.
+	std::vector<std::vector<int>> ballsOn(const std::vector<int>& S) const;
 	PSNode buildClusters(PSNode inner, std::vector<Sector> secs, bool templates);
 	PSNode buildCluster(PSNode inner, std::vector<Sector> cl, bool templates);
 	PSNode blockSubtree(const std::vector<int>& X) const;
@@ -140,6 +157,7 @@ private:
 	std::vector<int> m_parity;
 	std::vector<int> m_layer;
 	bool m_contradiction = false;
+	bool m_blockRows = false;
 };
 
 //! Reads a matrix written with "*" for missing entries; returns false at end of input.

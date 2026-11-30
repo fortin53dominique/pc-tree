@@ -221,6 +221,11 @@ go_bandit([]() {
 				T.inferLocal();
 				PSNode v = T.normalize();
 				AssertThat(v.canonical(), Equals(expected));
+				PSTree T2(D, p);
+				T2.insertAllRows();
+				T2.inferLocal(true);
+				PSNode v2 = T2.normalize(true, true);
+				AssertThat(T2.contradiction(), IsFalse());
 				snodes += v.count(PSNode::Kind::S) > 0;
 				++cases;
 				if (D.size() <= 7) {
@@ -236,6 +241,9 @@ go_bandit([]() {
 							AssertThat(F.count(o), Equals(1u));
 						}
 						AssertThat(T.admits(v, o), Equals(F.count(o) == 1));
+						if (compatible(o, D)) { // corner lemma: incomplete rows, rows known on the blocks
+							AssertThat(T2.admits(v2, o), IsTrue());
+						}
 					} while (std::next_permutation(o.begin(), o.end()));
 					++checked;
 				}

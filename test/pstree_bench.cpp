@@ -12,6 +12,8 @@
  * must be admitted by the tree (PSTree::admits).
  *
  * Usage: pstree_bench [instances per size, default 5] [random|plateau|ultrametric|all, default all]
+ *                     [complete|incomplete, default complete: rows used by inferLocal and,
+ *                      for incomplete, the rows known on each S-node by normalize]
  */
 #include <pctree/PSTree.h>
 
@@ -98,6 +100,7 @@ Matrix randomUltrametric(int n, std::mt19937& rng, int maxchildren = 4) {
 int main(int argc, char* argv[]) {
 	int reps = argc > 1 ? std::atoi(argv[1]) : 5;
 	std::string which = argc > 2 ? argv[2] : "all";
+	bool incomplete = argc > 3 && std::string(argv[3]) == "incomplete";
 	std::mt19937 rng(34);
 	std::cout << "generator      n  missing |   ms/inst  sectors  S-nodes  S-elems  P-nodes  C-nodes  admitted\n";
 	for (std::string kind : {"random", "plateau", "ultrametric"}) {
@@ -124,8 +127,8 @@ int main(int argc, char* argv[]) {
 					auto t0 = std::chrono::steady_clock::now();
 					PSTree T(D, p);
 					T.insertAllRows();
-					T.inferLocal();
-					PSNode v = T.normalize();
+					T.inferLocal(incomplete);
+					PSNode v = T.normalize(true, incomplete);
 					auto t1 = std::chrono::steady_clock::now();
 					ms += std::chrono::duration<double, std::milli>(t1 - t0).count();
 					secs += T.sectors().size();
