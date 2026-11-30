@@ -38,6 +38,7 @@
 #pragma once
 
 #include <iosfwd>
+#include <cstddef>
 #include <map>
 #include <string>
 #include <utility>
@@ -197,6 +198,35 @@ enum class RecursivePivot {
  */
 PSNode recurse(const Matrix& D, int p, const PSNode& v, RecursivePivot pivot, int depth = 5,
 		bool exclusion = false);
+
+/**
+ * Whether y cannot lie inside X in any compatible order (exclusion certificate
+ * of PSTree::forcedConsecutive for one element): the pairs a, b of X with
+ * d(a,b) known and d(a,y) or d(b,y) known and larger connect X.
+ */
+bool excluded(const Matrix& D, const std::vector<int>& X, int y);
+
+/**
+ * PC-tree of the elements \p elems (0-based labels of D) whose orders are the
+ * linear orders in which every set of \p sets is consecutive (a dummy leaf
+ * turns cyclic orders into linear ones); sets that cannot be added are skipped.
+ */
+PSNode pcTreeOf(const std::vector<int>& elems, const std::vector<std::vector<int>>& sets);
+
+/**
+ * Pivot p with an incomplete row, "restrict then insert": the PSTree of the
+ * submatrix on K + {p}, K = {x : d(p,x) known} (row p complete there; incomplete
+ * rows, rows known on blocks and exclusion certificates used), restricted to the
+ * compatible orders of K + {p}; then the elements M of missing d(p,x) are
+ * inserted: a consecutive set X of that tree (leaves of a node, two neighbouring
+ * children of a C-node) stays consecutive when every m of M is excluded from X
+ * by the certificate, and when a single m is not excluded, X + {m} is kept if
+ * every other element is excluded from it (tried for |X| <= \p maxInsertBlock). The result is the PC-tree of these sets on all elements,
+ * sound (every compatible order is one of its orders); the inner structure of the
+ * S-nodes of the restricted tree is lost. With a complete row p, it is the
+ * PSTree normalized with all options.
+ */
+PSNode restrictInsert(const Matrix& D, int p, size_t maxInsertBlock = 64);
 
 //! Number of elements in the S-nodes of a tree.
 int sElements(const PSNode& v);
