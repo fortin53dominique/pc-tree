@@ -1,7 +1,8 @@
 /** \file
  * \brief Tests of the PSTree (S-nodes): reference examples, agreement with the
  * Julia prototype (robinson/experiments/pstree.jl) on exported instances, and
- * soundness (every compatible order is an order of the normalized tree).
+ * soundness (every compatible order is an order of the normalized tree), and
+ * PSTree::admits against the enumerated orders of the tree.
  */
 #include <pctree/PSTree.h>
 
@@ -188,6 +189,17 @@ go_bandit([]() {
 			AssertThat(normalized(D, 3, false), Equals("S{4;{1+},{2+,3+}}"));
 			AssertThat(normalized(D, 3), Equals("(1,[2,3,4])"));
 		});
+		it("gives the PQ-tree of an ultrametric (N7)", []() {
+			Matrix D {{0, 8, 8, 8}, {8, 0, 8, 8}, {8, 8, 0, 7}, {8, 8, 7, 0}};
+			AssertThat(normalized(D, 0, false), Equals("S{1;{2+},{3+,4+}}"));
+			AssertThat(normalized(D, 0), Equals("((3,4),1,2)"));
+			Matrix E {{0, 15, 17, 17, 17, 17, 17, 18, 18}, {15, 0, 17, 17, 17, 17, 17, 18, 18},
+					{17, 17, 0, 17, 17, 17, 17, 18, 18}, {17, 17, 17, 0, 16, 17, 17, 18, 18},
+					{17, 17, 17, 16, 0, 17, 17, 18, 18}, {17, 17, 17, 17, 17, 0, 15, 18, 18},
+					{17, 17, 17, 17, 17, 15, 0, 18, 18}, {18, 18, 18, 18, 18, 18, 18, 0, 16},
+					{18, 18, 18, 18, 18, 18, 18, 16, 0}};
+			AssertThat(normalized(E, 0), Equals("(((1,2),(4,5),(6,7),3),(8,9))"));
+		});
 		it("detects an odd cycle of side relations", []() {
 			// x=1, y=2, z=3 around p=0: 1,2 same side, 2,3 same side, 1,3 opposite
 			Matrix D {{0, 5, 5, 5}, {5, 0, 1, 9}, {5, 1, 0, 1}, {5, 9, 1, 0}};
@@ -196,6 +208,7 @@ go_bandit([]() {
 			AssertThat(T.contradiction(), IsTrue());
 		});
 		it("agrees with the Julia prototype and contains every compatible order", []() {
+			// random Robinson and ultrametric instances, 0 to 50 % missing entries
 			std::ifstream in(PSTREE_TEST_DATA);
 			AssertThat(in.good(), IsTrue());
 			Matrix D;
@@ -222,11 +235,12 @@ go_bandit([]() {
 						if (compatible(o, D)) {
 							AssertThat(F.count(o), Equals(1u));
 						}
+						AssertThat(T.admits(v, o), Equals(F.count(o) == 1));
 					} while (std::next_permutation(o.begin(), o.end()));
 					++checked;
 				}
 			}
-			AssertThat(cases, Equals(1200));
+			AssertThat(cases, Equals(2400));
 			AssertThat(snodes, IsGreaterThan(0));
 			AssertThat(checked, IsGreaterThan(500));
 		});

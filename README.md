@@ -80,8 +80,10 @@ one-element sector. Rows are inserted one at a time (`insertRow`), the balls of 
 add parity constraints (`inferLocal`), and `normalize` builds a tree of leaves, P-, C- and S-nodes:
 a cluster of a single sector is a C-node, undecided elements of one layer of `d(p,.)` a P-node,
 other clusters stay S-nodes unless an undecided element is forced next to the inner block or to an
-end (checked with a PC-tree of the balls). The orders of the tree contain every order compatible
-with the known entries; without missing entries it is a PC-tree in all the instances tested.
+end, or the cluster lies in a single layer with consecutive one-sided sectors (a P-node of their
+PQ-subtrees, as in ultrametrics); consecutivity is checked with a PC-tree of the balls. The orders
+of the tree contain every order compatible with the known entries (`admits` tests an order); without
+missing entries it is a PC-tree in all the instances tested, up to 200 elements.
 
 ```c++
 #include <pctree/PSTree.h>
@@ -95,9 +97,11 @@ std::cout << T.normalize().canonical();  // S{1;{2+},{3+,4+}}: one S-node, two s
 ```
 
 `test/pstree.cpp` checks the trees against the Julia prototype (`experiments/pstree*.jl` of the
-robinson repository) on 1200 exported instances (`test/data/pstree_cases.txt`) and, up to 7
-elements, that every compatible order is an order of the tree; `pstree_bench` measures the time
-and the size of the trees on larger random instances.
+robinson repository) on 2400 exported instances (random Robinson and ultrametric) (`test/data/pstree_cases.txt`) and, up to 7
+elements, that every compatible order is an order of the tree; `pstree_bench [instances]
+[random|plateau|ultrametric]` measures the time and the size of the trees up to 200 elements. Only
+the balls of the complete rows are used: on large instances with missing entries few rows are
+complete, and S-nodes remain (ultrametrics: 2 to 4 S-nodes holding most of the elements).
 
 ## Julia interface (`pq_tree`)
 

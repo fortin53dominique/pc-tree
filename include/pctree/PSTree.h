@@ -26,7 +26,11 @@
  *  - N5: a one-element sector {y} such that I + {y} (I: leaves of the inner
  *    block) is consecutive in every order of the PC-tree of the balls
  *    restricted to the leaves of the S-node joins the inner block (P-node);
- *  - N6: likewise with all leaves of the S-node but y: y goes outside (P-node).
+ *  - N6: likewise with all leaves of the S-node but y: y goes outside (P-node);
+ *  - N7 (tried before N5): a cluster in a single layer whose sectors of several
+ *    elements are each on one side and consecutive (as in N5) is a P-node of
+ *    the inner block, the one-element sectors and, per such sector, the
+ *    subtree of the PC-tree of the balls restricted to it (ultrametrics).
  * The tree is an over-approximation: its orders contain every order
  * compatible with the known entries. Without missing entries it is a PC-tree
  * in all the experiments of the prototype (robinson/experiments/pstree*.jl).
@@ -80,7 +84,8 @@ struct PSNode {
 	int count(Kind k) const;
 	/**
 	 * Canonical form, shared with the Julia prototype (labels 1-based): leaves
-	 * by label, P-node children sorted, C-node read in its smaller direction,
+	 * by label, P-node children sorted (a node with two children is written as a
+	 * P-node), C-node read in its smaller direction,
 	 * S-node sectors with their smallest element on side + and sorted.
 	 */
 	std::string canonical() const;
@@ -104,6 +109,15 @@ public:
 	//! Normalized tree: N1-N3, and N5-N6 when \p templates.
 	PSNode normalize(bool templates = true);
 
+	/**
+	 * Whether the linear order \p order (of all elements) is an order of the
+	 * normalized tree \p v, in either direction: the leaves of every node are
+	 * consecutive, the children of a C-node in its order or the reverse, and
+	 * around an S-node every sector on the sides given by one orientation, each
+	 * side by non decreasing layer away from the inner block.
+	 */
+	bool admits(const PSNode& v, const std::vector<int>& order) const;
+
 	int pivot() const { return m_p; }
 
 private:
@@ -115,6 +129,7 @@ private:
 	std::vector<std::vector<int>> balls() const;
 	PSNode buildClusters(PSNode inner, std::vector<Sector> secs, bool templates);
 	PSNode buildCluster(PSNode inner, std::vector<Sector> cl, bool templates);
+	PSNode blockSubtree(const std::vector<int>& X) const;
 	bool implied(const std::vector<int>& leaves, const std::vector<std::vector<int>>& sets,
 			const std::vector<int>& X) const;
 

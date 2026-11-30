@@ -5,6 +5,7 @@
 #include <pctree/PSTree.h>
 
 #include <algorithm>
+#include <functional>
 #include <istream>
 #include <numeric>
 #include <set>
@@ -88,6 +89,17 @@ std::string PSNode::canonical() const {
 	switch (kind) {
 	case Kind::Leaf:
 		return std::to_string(leaf + 1);
+	case Kind::C:
+		if (children.size() != 2) {
+			std::vector<std::string> a;
+			for (const PSNode& c : children) {
+				a.push_back(c.canonical());
+			}
+			std::string f = join(a);
+			std::reverse(a.begin(), a.end());
+			return "[" + std::min(f, join(a)) + "]";
+		}
+		[[fallthrough]]; // a C-node with two children has the orders of a P-node
 	case Kind::P: {
 		std::vector<std::string> a;
 		for (const PSNode& c : children) {
@@ -95,15 +107,6 @@ std::string PSNode::canonical() const {
 		}
 		std::sort(a.begin(), a.end());
 		return "(" + join(a) + ")";
-	}
-	case Kind::C: {
-		std::vector<std::string> a;
-		for (const PSNode& c : children) {
-			a.push_back(c.canonical());
-		}
-		std::string f = join(a);
-		std::reverse(a.begin(), a.end());
-		return "[" + std::min(f, join(a)) + "]";
 	}
 	default: {
 		std::map<int, std::vector<std::pair<int, int>>> secs;
@@ -380,7 +383,7 @@ PSNode PSTree::buildCluster(PSNode inner, std::vector<Sector> cl, bool templates
 	if (!templates) {
 		return v; // N3
 	}
-	// N5 and N6: consecutivity implied by the balls restricted to the leaves of the S-node
+	// consecutivity implied by the balls restricted to the leaves of the S-node
 	std::vector<int> Lv = v.leaves(), I = inner.leaves();
 	std::vector<bool> inLv(m_n, false);
 	for (int x : Lv) {
@@ -395,6 +398,37 @@ PSNode PSTree::buildCluster(PSNode inner, std::vector<Sector> cl, bool templates
 			}
 		}
 		sets.push_back(R);
+	}
+	// N7: a cluster in a single layer whose sectors of several elements are each
+	// on one side and consecutive is a P-node of the inner block, the one-element
+	// sectors and a PQ-subtree per such sector.
+	{
+		std::set<int> ls;
+		bool ok = true;
+		for (const Sector& sec : cl) {
+			std::set<int> sides;
+			std::vector<int> X;
+			for (auto [x, s] : sec) {
+				ls.insert(m_layer[x]);
+				sides.insert(s);
+				X.push_back(x);
+			}
+			if (sec.size() > 1 && (sides.size() > 1 || !implied(Lv, sets, X))) {
+				ok = false;
+			}
+		}
+		if (ok && ls.size() == 1) {
+			std::vector<PSNode> ch {inner};
+			for (const Sector& sec : cl) {
+				std::vector<int> X;
+				for (auto [x, s] : sec) {
+					X.push_back(x);
+				}
+				std::sort(X.begin(), X.end());
+				ch.push_back(X.size() == 1 ? PSNode::makeLeaf(X.front()) : blockSubtree(X));
+			}
+			return PSNode::make(K::P, std::move(ch));
+		}
 	}
 	std::vector<size_t> singles;
 	for (size_t i = 0; i < cl.size(); ++i) {
@@ -437,6 +471,62 @@ PSNode PSTree::buildCluster(PSNode inner, std::vector<Sector> cl, bool templates
 	return v; // N3
 }
 
+namespace {
+//! Subtree of a PC-tree rooted at u (children in their order for a C-node).
+PSNode convert(PCNode* u, const std::map<PCNode*, int>& elemOf) {
+	if (u->isLeaf()) {
+		return PSNode::makeLeaf(elemOf.at(u));
+	}
+	std::vector<PSNode> ch;
+	for (PCNode* c : u->children()) {
+		ch.push_back(convert(c, elemOf));
+	}
+	return PSNode::make(u->getNodeType() == PCNodeType::CNode ? PSNode::Kind::C : PSNode::Kind::P,
+			std::move(ch));
+}
+}
+
+PSNode PSTree::blockSubtree(const std::vector<int>& X) const {
+	// PC-tree of the balls restricted to X, plus a dummy leaf for linear orders
+	std::vector<PCNode*> added;
+	PCTree tree(static_cast<int>(X.size()) + 1, &added);
+	PCNode* dummy = added.back();
+	std::map<int, PCNode*> leafOf;
+	std::map<PCNode*, int> elemOf;
+	for (size_t i = 0; i < X.size(); ++i) {
+		leafOf[X[i]] = added[i];
+		elemOf[added[i]] = X[i];
+	}
+	for (const auto& B : balls()) {
+		std::vector<PCNode*> L;
+		for (int x : B) {
+			if (leafOf.count(x)) {
+				L.push_back(leafOf[x]);
+			}
+		}
+		if (L.size() >= 2 && L.size() < X.size()) {
+			tree.makeConsecutive(L);
+		}
+	}
+	// root at the neighbour of the dummy leaf; the linear order starts after the dummy
+	PCNode* root = dummy->getParent();
+	tree.changeRoot(root);
+	std::vector<PCNode*> kids(root->children().begin(), root->children().end());
+	auto it = std::find(kids.begin(), kids.end(), dummy);
+	std::rotate(kids.begin(), it, kids.end());
+	kids.erase(kids.begin());
+	std::vector<PSNode> ch;
+	for (PCNode* c : kids) {
+		ch.push_back(convert(c, elemOf));
+	}
+	if (ch.size() == 1) {
+		return ch.front();
+	}
+	return PSNode::make(
+			root->getNodeType() == PCNodeType::CNode ? PSNode::Kind::C : PSNode::Kind::P,
+			std::move(ch));
+}
+
 bool PSTree::implied(const std::vector<int>& leaves, const std::vector<std::vector<int>>& sets,
 		const std::vector<int>& X) const {
 	// Linear orders of the leaves = cyclic orders of the leaves plus a dummy leaf.
@@ -469,6 +559,76 @@ bool PSTree::implied(const std::vector<int>& leaves, const std::vector<std::vect
 	std::string before = uid(nullptr, ok1);
 	std::string after = uid(&X, ok2);
 	return ok1 && ok2 && before == after;
+}
+
+bool PSTree::admits(const PSNode& root, const std::vector<int>& order) const {
+	using K = PSNode::Kind;
+	if (static_cast<int>(order.size()) != m_n) {
+		return false;
+	}
+	std::vector<int> pos(m_n, -1);
+	for (int i = 0; i < m_n; ++i) {
+		if (order[i] < 0 || order[i] >= m_n || pos[order[i]] != -1) {
+			return false;
+		}
+		pos[order[i]] = i;
+	}
+	// span of the leaves of a node, or (-1, -1) if they are not consecutive
+	auto span = [&](const PSNode& v) {
+		auto L = v.leaves();
+		int lo = m_n, hi = -1;
+		for (int x : L) {
+			lo = std::min(lo, pos[x]);
+			hi = std::max(hi, pos[x]);
+		}
+		return hi - lo + 1 == static_cast<int>(L.size()) ? std::make_pair(lo, hi)
+														 : std::make_pair(-1, -1);
+	};
+	std::function<bool(const PSNode&)> check = [&](const PSNode& v) {
+		if (v.kind == K::Leaf) {
+			return true;
+		}
+		if (span(v).first < 0) {
+			return false;
+		}
+		std::vector<int> starts;
+		for (const PSNode& c : v.children) {
+			auto sp = span(c);
+			if (sp.first < 0 || !check(c)) {
+				return false;
+			}
+			starts.push_back(sp.first);
+		}
+		if (v.kind == K::C) {
+			bool inc = std::is_sorted(starts.begin(), starts.end());
+			bool dec = std::is_sorted(starts.rbegin(), starts.rend());
+			return inc || dec;
+		}
+		if (v.kind == K::S) {
+			auto [lo, hi] = span(v.children.front());
+			std::map<int, int> orient; // sector -> orientation
+			std::vector<std::pair<int, int>> left, right; // (distance to the inner block, layer)
+			for (const auto& e : v.elems) {
+				int side = pos[e.x] > hi ? 0 : 1;
+				auto [it, fresh] = orient.emplace(e.sector, side ^ e.side);
+				if (!fresh && it->second != (side ^ e.side)) {
+					return false;
+				}
+				(side == 0 ? right : left)
+						.emplace_back(side == 0 ? pos[e.x] - hi : lo - pos[e.x], m_layer[e.x]);
+			}
+			for (auto* sd : {&left, &right}) {
+				std::sort(sd->begin(), sd->end());
+				for (size_t i = 1; i < sd->size(); ++i) {
+					if ((*sd)[i].second < (*sd)[i - 1].second) {
+						return false;
+					}
+				}
+			}
+		}
+		return true;
+	};
+	return check(root);
 }
 
 bool readMatrix(std::istream& is, Matrix& D, int& p) {
