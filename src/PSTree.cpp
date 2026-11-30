@@ -221,7 +221,7 @@ std::vector<std::vector<int>> PSTree::balls() const {
 	return {out.begin(), out.end()};
 }
 
-int PSTree::inferLocal() {
+int PSTree::inferLocal(bool incomplete) {
 	int merges = 0;
 	auto tie = [&](int x, int y, int rel) {
 		bool distinct = find(x).first != find(y).first;
@@ -230,39 +230,58 @@ int PSTree::inferLocal() {
 		}
 		merges += distinct;
 	};
-	for (const auto& B : balls()) {
-		std::vector<bool> in(m_n, false);
-		for (int x : B) {
-			in[x] = true;
-		}
-		std::vector<int> X;
-		for (int x : B) {
-			if (x != m_p) {
-				X.push_back(x);
+	std::vector<int> rows;
+	if (incomplete) {
+		rows.resize(m_n);
+		std::iota(rows.begin(), rows.end(), 0);
+	} else {
+		rows = completeRows();
+	}
+	for (int q : rows) {
+		std::vector<int> K; // known entries of row q (p among them)
+		std::set<Dist> radii;
+		for (int z = 0; z < m_n; ++z) {
+			if (m_D[q][z] != MISSING) {
+				K.push_back(z);
+				radii.insert(m_D[q][z]);
 			}
 		}
-		if (X.empty() || static_cast<int>(B.size()) == m_n) {
-			continue;
-		}
-		if (!in[m_p]) { // template A
-			int lo = m_layer[X.front()], hi = lo;
-			for (int x : X) {
-				lo = std::min(lo, m_layer[x]);
-				hi = std::max(hi, m_layer[x]);
-			}
-			for (size_t i = 1; i < X.size(); ++i) {
-				tie(X.front(), X[i], 0);
-			}
-			for (int y = 0; y < m_n; ++y) {
-				if (y != m_p && !in[y] && lo < m_layer[y] && m_layer[y] < hi) {
-					tie(X.front(), y, 1);
+		for (Dist r : radii) {
+			std::vector<bool> in(m_n, false);
+			std::vector<int> X;
+			size_t size = 0;
+			for (int z : K) {
+				if (m_D[q][z] <= r) {
+					in[z] = true;
+					++size;
+					if (z != m_p) {
+						X.push_back(z);
+					}
 				}
 			}
-		} else { // template B
-			for (int x : X) {
-				for (int y = 0; y < m_n; ++y) {
-					if (y != m_p && !in[y] && m_layer[y] < m_layer[x]) {
-						tie(x, y, 1);
+			if (X.empty() || size == K.size()) {
+				continue;
+			}
+			if (!in[m_p]) { // template A
+				int lo = m_layer[X.front()], hi = lo;
+				for (int x : X) {
+					lo = std::min(lo, m_layer[x]);
+					hi = std::max(hi, m_layer[x]);
+				}
+				for (size_t i = 1; i < X.size(); ++i) {
+					tie(X.front(), X[i], 0);
+				}
+				for (int y : K) {
+					if (y != m_p && !in[y] && lo < m_layer[y] && m_layer[y] < hi) {
+						tie(X.front(), y, 1);
+					}
+				}
+			} else { // template B
+				for (int x : X) {
+					for (int y : K) {
+						if (y != m_p && !in[y] && m_layer[y] < m_layer[x]) {
+							tie(x, y, 1);
+						}
 					}
 				}
 			}
@@ -289,8 +308,35 @@ std::vector<std::vector<std::pair<int, int>>> PSTree::sectors() {
 	return secs;
 }
 
-PSNode PSTree::normalize(bool templates) {
+PSNode PSTree::normalize(bool templates, bool blockRows) {
+	m_blockRows = blockRows;
 	return buildClusters(PSNode::makeLeaf(m_p), sectors(), templates);
+}
+
+std::vector<std::vector<int>> PSTree::ballsOn(const std::vector<int>& S) const {
+	std::set<std::vector<int>> out;
+	for (int q = 0; q < m_n; ++q) {
+		bool use = true;
+		if (m_blockRows) { // known on S
+			use = std::none_of(S.begin(), S.end(), [&](int z) { return m_D[q][z] == MISSING; });
+		} else { // complete
+			use = std::none_of(m_D[q].begin(), m_D[q].end(), [](Dist d) { return d == MISSING; });
+		}
+		if (!use) {
+			continue;
+		}
+		for (int c : S) {
+			std::vector<int> B;
+			for (int z : S) {
+				if (m_D[q][z] <= m_D[q][c]) {
+					B.push_back(z);
+				}
+			}
+			std::sort(B.begin(), B.end());
+			out.insert(B);
+		}
+	}
+	return {out.begin(), out.end()};
 }
 
 PSNode PSTree::buildClusters(PSNode inner, std::vector<Sector> secs, bool templates) {
@@ -389,16 +435,7 @@ PSNode PSTree::buildCluster(PSNode inner, std::vector<Sector> cl, bool templates
 	for (int x : Lv) {
 		inLv[x] = true;
 	}
-	std::vector<std::vector<int>> sets;
-	for (const auto& B : balls()) {
-		std::vector<int> R;
-		for (int x : B) {
-			if (inLv[x]) {
-				R.push_back(x);
-			}
-		}
-		sets.push_back(R);
-	}
+	std::vector<std::vector<int>> sets = ballsOn(Lv);
 	// N7: a cluster in a single layer whose sectors of several elements are each
 	// on one side and consecutive is a P-node of the inner block, the one-element
 	// sectors and a PQ-subtree per such sector.
@@ -497,12 +534,10 @@ PSNode PSTree::blockSubtree(const std::vector<int>& X) const {
 		leafOf[X[i]] = added[i];
 		elemOf[added[i]] = X[i];
 	}
-	for (const auto& B : balls()) {
+	for (const auto& B : ballsOn(X)) {
 		std::vector<PCNode*> L;
 		for (int x : B) {
-			if (leafOf.count(x)) {
-				L.push_back(leafOf[x]);
-			}
+			L.push_back(leafOf[x]);
 		}
 		if (L.size() >= 2 && L.size() < X.size()) {
 			tree.makeConsecutive(L);

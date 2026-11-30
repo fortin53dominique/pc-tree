@@ -100,8 +100,13 @@ std::cout << T.normalize().canonical();  // S{1;{2+},{3+,4+}}: one S-node, two s
 robinson repository) on 2400 exported instances (random Robinson and ultrametric) (`test/data/pstree_cases.txt`) and, up to 7
 elements, that every compatible order is an order of the tree; `pstree_bench [instances]
 [random|plateau|ultrametric]` measures the time and the size of the trees up to 200 elements. Only
-the balls of the complete rows are used: on large instances with missing entries few rows are
-complete, and S-nodes remain (ultrametrics: 2 to 4 S-nodes holding most of the elements).
+the balls of the complete rows are used by default: on large instances with missing entries few
+rows are complete, and S-nodes remain (ultrametrics: 2 to 4 S-nodes holding most of the elements).
+Since the known entries of a row do not decrease away from it on each side (its maxima lie in the
+corners farthest from the diagonal), `inferLocal(true)` also uses the balls of the incomplete rows
+restricted to their known entries, and `normalize(true, true)` the rows known on the leaves of each
+S-node; with 10 % missing entries, this roughly halves the S-nodes of ultrametrics up to 100
+elements, but a large S-node is rarely covered by a single row.
 
 ## Julia interface (`pq_tree`)
 
