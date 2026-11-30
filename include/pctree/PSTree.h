@@ -103,7 +103,14 @@ Precedence chordPrecedence(const Matrix& D, int p, int q, int x, int y);
 
 //! Node of a normalized PSTree.
 struct PSNode {
-	enum class Kind { Leaf, P, C, S };
+	/**
+	 * N: non-crossing node (bottleneck Kalmanson, cyclic orders, see kalmansonTree):
+	 * the restriction of the cyclic order to the leaves of each child is an order
+	 * of that child, and two children with two leaves or more do not cross (no
+	 * x, u, y, v in this cyclic order with x, y in one and u, v in the other); a
+	 * leaf child is free (shuffle). Written ~X<...>.
+	 */
+	enum class Kind { Leaf, P, C, S, N };
 	struct Elem {
 		int x; //!< element
 		int sector; //!< sector index within the S-node
@@ -128,7 +135,8 @@ struct PSNode {
 	 * its label, a P-node in parentheses with its children sorted (a node with two
 	 * children is written as a P-node), a C-node C[...] read in its smaller
 	 * direction, an S-node S{inner;{x+,y-,...},...}, its sectors (in plain braces)
-	 * with their smallest element of parity + and sorted.
+	 * with their smallest element of parity + and sorted, an N-node ~X<...> with
+	 * its children sorted.
 	 */
 	std::string canonical() const { return word(false); }
 	/**
@@ -142,11 +150,11 @@ struct PSNode {
 /**
  * Reads a word of the grammar
  *   tree   ::= label | [P] ( tree , ... , tree ) | [C] [ tree , ... , tree ]
- *            | [S] { tree ; sector , ... , sector }
+ *            | [S] { tree ; sector , ... , sector } | [~X | !X] < tree , ... , tree >
  *   sector ::= { label sign [ _ layer ] , ... }      sign ::= + | -
- * (labels 1-based, spaces allowed; the prefixes P, C and S are optional when
- * reading, and written as C[ and S{ but not P( ).
- * A P- or C-node with a single child is that child. Every label must occur once.
+ * (labels 1-based, spaces allowed; the prefixes P, C, S and ~X (or !X, "not
+ * cross") are optional when reading, and written as C[, S{ and ~X< but not P( ).
+ * A P-, C- or N-node with a single child is that child. Every label must occur once.
  * Elements written without a layer get layer 0. Throws std::invalid_argument on a
  * malformed word, with the position.
  */
@@ -316,6 +324,44 @@ int mostCompleteRow(const Matrix& D);
 
 //! restrictInsert around the element whose row is the most complete.
 PSNode restrictInsert(const Matrix& D, size_t maxInsertBlock = 64);
+
+/**
+ * Tree of the bottleneck Kalmanson cyclic orders of a complete symmetric matrix
+ * (throws std::invalid_argument on a missing entry), by the decomposition
+ * theorem: on the elements S of a node, let r be the largest value of D on S
+ * and H the graph of the pairs of S of value smaller than r. If H has several
+ * connected components C1, ..., Ck, the Kalmanson orders of D restricted to S
+ * are exactly those of the N-node ~X<T1, ..., Tk>, Ti the tree of Ci: two
+ * short pairs of different components must not cross, which for connected
+ * components means that the components do not cross, and every other
+ * quadruple meeting two components has its three matchings equal to r. Sets
+ * of at most three elements are P-nodes (every cyclic order). If H is
+ * connected, the node is the cyclic PC-tree (cyclicPCTreeOf) of the arcs given
+ * by the chord rule: a chord whose sides are all decided (closure by parity)
+ * gives its two sides, with p, with q or with both, and the prefixes from p
+ * ordered by chordPrecedence. Sound: every Kalmanson order is an order of the
+ * tree (admitsCyclic); exact when every level splits (planted instances, the
+ * largest weight of the circular splits separating two elements).
+ */
+PSNode kalmansonTree(const Matrix& D);
+
+/**
+ * Cyclic PC-tree of \p elems in which every set of \p arcs is an arc of the
+ * cyclic order (sets that cannot be added are skipped), written as a word
+ * read cyclically: its root holds the smallest element.
+ */
+PSNode cyclicPCTreeOf(std::vector<int> elems, const std::vector<std::vector<int>>& arcs);
+
+/**
+ * Whether the cyclic order \p cyclicOrder (of the leaves of \p v, or more: it is
+ * restricted to them) is an order of \p v: for an N-node, every child admits
+ * the restriction and two children with two leaves or more do not cross; for a
+ * tree of P- and C-nodes, some rotation of the restriction is a linear order of
+ * it (the leaves of every node consecutive, a C-node in order or reversed; an
+ * N-node inside it has consecutive leaves and admits their order). S-nodes are
+ * not cyclic and are rejected (std::invalid_argument).
+ */
+bool admitsCyclic(const PSNode& v, const std::vector<int>& cyclicOrder);
 
 //! Number of elements in the S-nodes of a tree.
 int sElements(const PSNode& v);

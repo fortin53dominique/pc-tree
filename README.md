@@ -172,6 +172,19 @@ n = 4 to 7) and the chord S-node (sides closed by parity, precedences along the 
 every Kalmanson order for every chord, and is exact for all chords at n = 4, 970 of 3000 at n = 5,
 390 of 4500 at n = 6, 29 of 2100 at n = 7.
 
+**Non-crossing nodes (bottleneck Kalmanson).** An N-node, written `~X<T1,...,Tk>` ("not cross"; `!X<`
+or a bare `<` are also read), has the cyclic orders whose restriction to the leaves of each child is
+an order of that child, two children with two leaves or more never crossing; a leaf child is free
+(shuffle). `kalmansonTree(D)` (complete symmetric matrices) applies the decomposition theorem: if the
+pairs of value smaller than the largest one split the elements into several connected components,
+the Kalmanson orders are exactly those of the N-node of the trees of the components; otherwise the
+node is the cyclic PC-tree (`cyclicPCTreeOf`) of the arcs given by the chord rule. `admitsCyclic(v,
+order)` tests a cyclic order. The tree is sound, and exact when every level splits: on planted
+instances (largest weight of the circular splits separating two elements) it gave exactly the
+Kalmanson orders in all 850 instances of 5 to 9 elements (most of them not the frontier of a
+PC-tree), and on random matrices it is exact for 200, 182 and 184 instances of 200 at n = 5, 6, 7
+(`test/kalmanson_tree.cpp`).
+
 ## Julia interface (`pq_tree`)
 
 The folder [`pq_tree`](./pq_tree) wraps the PC-tree in a Julia module through [CxxWrap.jl](https://github.com/JuliaInterop/CxxWrap.jl):

@@ -163,6 +163,14 @@ std::string PSNode::word(bool withLayers) const {
 		std::sort(a.begin(), a.end());
 		return "(" + join(a) + ")";
 	}
+	case Kind::N: {
+		std::vector<std::string> a;
+		for (const PSNode& c : children) {
+			a.push_back(c.word(withLayers));
+		}
+		std::sort(a.begin(), a.end());
+		return "~X<" + join(a) + ">";
+	}
 	default: {
 		std::map<int, std::vector<std::tuple<int, int, int>>> secs;
 		for (const Elem& e : elems) {
@@ -245,6 +253,30 @@ private:
 		if (std::isdigit(static_cast<unsigned char>(c))) {
 			return PSNode::makeLeaf(label());
 		}
+		if (c == '~' || c == '!') { // optional prefix ~X< (or !X<): not cross
+			++m_i;
+			if (peek() != 'X') {
+				fail("'X' expected after " + std::string(1, c));
+			}
+			++m_i;
+			if (peek() != '<') {
+				fail("'<' expected after " + std::string(1, c) + "X");
+			}
+			c = '<';
+		}
+		if (c == '<') {
+			++m_i;
+			std::vector<PSNode> ch {tree()};
+			while (peek() == ',') {
+				++m_i;
+				ch.push_back(tree());
+			}
+			expect('>');
+			if (ch.size() == 1) {
+				return ch.front();
+			}
+			return PSNode::make(PSNode::Kind::N, std::move(ch));
+		}
 		if (c == 'S' || c == 'C' || c == 'P') { // optional prefixes S{, C[, P(
 			char open = c == 'S' ? '{' : (c == 'C' ? '[' : '(');
 			++m_i;
@@ -304,7 +336,7 @@ private:
 			expect('}');
 			return v;
 		}
-		fail("label, '(', '[' or '{' expected");
+		fail("label, '(', '[', '{' or '<' expected");
 	}
 
 	const std::string& m_w;
@@ -1328,6 +1360,309 @@ bool readMatrix(std::istream& is, Matrix& D, int& p) {
 		}
 	}
 	return true;
+}
+
+
+// --- Bottleneck Kalmanson: non-crossing nodes ---------------------------------
+
+PSNode cyclicPCTreeOf(std::vector<int> elems, const std::vector<std::vector<int>>& arcs) {
+	std::sort(elems.begin(), elems.end());
+	if (elems.size() <= 3) {
+		if (elems.size() == 1) {
+			return PSNode::makeLeaf(elems.front());
+		}
+		std::vector<PSNode> ch;
+		for (int x : elems) {
+			ch.push_back(PSNode::makeLeaf(x));
+		}
+		return PSNode::make(PSNode::Kind::P, std::move(ch));
+	}
+	// cyclic orders of elems = linear orders of the others after x: an arc containing x
+	// is replaced by its complement, an arc not containing it
+	int x = elems.front();
+	std::vector<int> rest(elems.begin() + 1, elems.end());
+	std::vector<std::vector<int>> sets;
+	for (const auto& A : arcs) {
+		std::set<int> in(A.begin(), A.end());
+		std::vector<int> s;
+		if (in.count(x)) {
+			for (int y : rest) {
+				if (!in.count(y)) {
+					s.push_back(y);
+				}
+			}
+		} else {
+			s = A;
+		}
+		sets.push_back(s);
+	}
+	PSNode t = pcTreeOf(rest, sets);
+	std::vector<PSNode> ch {PSNode::makeLeaf(x)};
+	if (t.kind == PSNode::Kind::Leaf) {
+		ch.push_back(t);
+		return PSNode::make(PSNode::Kind::P, std::move(ch));
+	}
+	ch.insert(ch.end(), t.children.begin(), t.children.end());
+	return PSNode::make(t.kind == PSNode::Kind::C && ch.size() > 3 ? PSNode::Kind::C : PSNode::Kind::P, std::move(ch));
+}
+
+namespace {
+//! Arcs given by the chord rule on the elements S (complete matrix).
+std::vector<std::vector<int>> chordArcs(const Matrix& D, const std::vector<int>& S) {
+	int k = static_cast<int>(S.size());
+	std::vector<std::vector<int>> arcs;
+	for (int a = 0; a < k; ++a) {
+		for (int b = a + 1; b < k; ++b) {
+			int p = S[a], q = S[b];
+			std::vector<int> par(k), pty(k, 0);
+			std::iota(par.begin(), par.end(), 0);
+			std::function<std::pair<int, int>(int)> find = [&](int i) -> std::pair<int, int> {
+				if (par[i] == i) {
+					return {i, 0};
+				}
+				auto [r, s] = find(par[i]);
+				pty[i] ^= s;
+				par[i] = r;
+				return {r, pty[i]};
+			};
+			for (int i = 0; i < k; ++i) {
+				for (int j = i + 1; j < k; ++j) {
+					if (i == a || i == b || j == a || j == b) {
+						continue;
+					}
+					Side s = chordRelation(D, p, q, S[i], S[j]);
+					if (s == Side::Undecided) {
+						continue;
+					}
+					auto [ri, si] = find(i);
+					auto [rj, sj] = find(j);
+					if (ri != rj) {
+						par[rj] = ri;
+						pty[rj] = si ^ sj ^ (s == Side::Opposite);
+					}
+				}
+			}
+			int root = -1;
+			bool full = true;
+			std::vector<int> side[2];
+			for (int i = 0; i < k; ++i) {
+				if (i == a || i == b) {
+					continue;
+				}
+				auto [r, s] = find(i);
+				if (root < 0) {
+					root = r;
+				}
+				full &= r == root;
+				side[s].push_back(S[i]);
+			}
+			if (!full) {
+				continue;
+			}
+			for (const auto& A : side) {
+				if (A.empty()) {
+					continue;
+				}
+				for (int e = 0; e < 4; ++e) {
+					std::vector<int> s = A;
+					if (e & 1) {
+						s.push_back(p);
+					}
+					if (e & 2) {
+						s.push_back(q);
+					}
+					arcs.push_back(s);
+				}
+				// prefixes from p: the elements decided before an element y on the arc from p
+				for (int y : A) {
+					std::vector<int> pre, post;
+					for (int z : A) {
+						(z != y && chordPrecedence(D, p, q, z, y) == Precedence::Before ? pre : post).push_back(z);
+					}
+					bool ok = !pre.empty();
+					for (int u : pre) {
+						for (int w : post) {
+							ok = ok && chordPrecedence(D, p, q, u, w) == Precedence::Before;
+						}
+					}
+					if (ok) {
+						pre.push_back(p);
+						post.push_back(q);
+						arcs.push_back(pre);
+						arcs.push_back(post);
+					}
+				}
+			}
+		}
+	}
+	return arcs;
+}
+
+PSNode kalmansonNode(const Matrix& D, const std::vector<int>& S) {
+	if (S.size() <= 3) {
+		return cyclicPCTreeOf(S, {});
+	}
+	Dist r = 0;
+	for (int x : S) {
+		for (int y : S) {
+			r = std::max(r, D[x][y]);
+		}
+	}
+	std::map<int, int> par;
+	for (int x : S) {
+		par[x] = x;
+	}
+	std::function<int(int)> root = [&](int x) { return par[x] == x ? x : par[x] = root(par[x]); };
+	for (int x : S) {
+		for (int y : S) {
+			if (x < y && D[x][y] < r) {
+				par[root(x)] = root(y);
+			}
+		}
+	}
+	std::map<int, std::vector<int>> comp;
+	for (int x : S) {
+		comp[root(x)].push_back(x);
+	}
+	if (comp.size() == 1) {
+		return cyclicPCTreeOf(S, chordArcs(D, S));
+	}
+	std::vector<PSNode> ch;
+	for (auto& [k, C] : comp) {
+		ch.push_back(kalmansonNode(D, C));
+	}
+	return PSNode::make(PSNode::Kind::N, std::move(ch));
+}
+
+//! Whether the sets X and Y (leaf masks as sets) cross in the cyclic order o.
+bool crosses(const std::vector<int>& o, const std::set<int>& X, const std::set<int>& Y) {
+	std::vector<int> r;
+	for (int z : o) {
+		if (X.count(z)) {
+			r.push_back(0);
+		} else if (Y.count(z)) {
+			r.push_back(1);
+		}
+	}
+	int t = 0;
+	for (size_t i = 0; i < r.size(); ++i) {
+		t += r[i] != r[(i + 1) % r.size()];
+	}
+	return t > 2;
+}
+
+bool admitsLinear(const PSNode& v, const std::vector<int>& o);
+
+bool admitsCyclicRestricted(const PSNode& v, const std::vector<int>& o) { // o: exactly the leaves of v
+	using K = PSNode::Kind;
+	switch (v.kind) {
+	case K::Leaf:
+		return true;
+	case K::S:
+		throw std::invalid_argument("admitsCyclic: S-nodes are linear");
+	case K::N: {
+		std::vector<std::set<int>> L;
+		for (const PSNode& c : v.children) {
+			auto l = c.leaves();
+			L.emplace_back(l.begin(), l.end());
+			std::vector<int> r;
+			for (int z : o) {
+				if (L.back().count(z)) {
+					r.push_back(z);
+				}
+			}
+			if (!admitsCyclicRestricted(c, r)) {
+				return false;
+			}
+		}
+		for (size_t i = 0; i < L.size(); ++i) {
+			for (size_t j = i + 1; j < L.size(); ++j) {
+				if (L[i].size() >= 2 && L[j].size() >= 2 && crosses(o, L[i], L[j])) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+	default:
+		for (size_t s = 0; s < o.size(); ++s) {
+			std::vector<int> rot(o.begin() + s, o.end());
+			rot.insert(rot.end(), o.begin(), o.begin() + s);
+			if (admitsLinear(v, rot)) {
+				return true;
+			}
+		}
+		return false;
+	}
+}
+
+bool admitsLinear(const PSNode& v, const std::vector<int>& o) { // o: exactly the leaves of v
+	using K = PSNode::Kind;
+	std::map<int, int> pos;
+	for (size_t i = 0; i < o.size(); ++i) {
+		pos[o[i]] = static_cast<int>(i);
+	}
+	std::function<bool(const PSNode&, int&)> check = [&](const PSNode& u, int& start) {
+		auto L = u.leaves();
+		int lo = static_cast<int>(o.size()), hi = -1;
+		for (int x : L) {
+			lo = std::min(lo, pos[x]);
+			hi = std::max(hi, pos[x]);
+		}
+		start = lo;
+		if (hi - lo + 1 != static_cast<int>(L.size())) {
+			return false;
+		}
+		if (u.kind == K::Leaf) {
+			return true;
+		}
+		if (u.kind == K::N || u.kind == K::S) {
+			std::vector<int> r(o.begin() + lo, o.begin() + hi + 1);
+			return admitsCyclicRestricted(u, r);
+		}
+		std::vector<int> starts;
+		for (const PSNode& c : u.children) {
+			int st;
+			if (!check(c, st)) {
+				return false;
+			}
+			starts.push_back(st);
+		}
+		return u.kind != K::C || std::is_sorted(starts.begin(), starts.end())
+				|| std::is_sorted(starts.rbegin(), starts.rend());
+	};
+	int st;
+	return check(v, st);
+}
+}
+
+PSNode kalmansonTree(const Matrix& D) {
+	int n = static_cast<int>(D.size());
+	for (int i = 0; i < n; ++i) {
+		for (int j = 0; j < n; ++j) {
+			if (D[i][j] == MISSING) {
+				throw std::invalid_argument("kalmansonTree: missing entry");
+			}
+		}
+	}
+	std::vector<int> S(n);
+	std::iota(S.begin(), S.end(), 0);
+	return kalmansonNode(D, S);
+}
+
+bool admitsCyclic(const PSNode& v, const std::vector<int>& cyclicOrder) {
+	auto L = v.leaves();
+	std::set<int> in(L.begin(), L.end());
+	std::vector<int> r;
+	for (int z : cyclicOrder) {
+		if (in.count(z)) {
+			r.push_back(z);
+		}
+	}
+	if (r.size() != L.size()) {
+		return false;
+	}
+	return admitsCyclicRestricted(v, r);
 }
 
 }

@@ -527,5 +527,92 @@ go_bandit([]() {
 			AssertThat(decided, IsGreaterThan(10000));
 			AssertThat(precedences, IsGreaterThan(10000));
 		});
+		it("reads and writes non-crossing nodes ~X<...>", []() {
+			AssertThat(parsePSTree("~X<(2,3),4,(1,5,6),7>").canonical(), Equals("~X<(1,5,6),(2,3),4,7>"));
+			AssertThat(parsePSTree("!X< 7, 4 ,P(3,2), (6,5,1)>").canonical(), Equals("~X<(1,5,6),(2,3),4,7>"));
+			AssertThat(parsePSTree("<1,<2,3>,C[4,5,6,7]>").canonical(), Equals("~X<1,C[4,5,6,7],~X<2,3>>"));
+			AssertThat(parsePSTree("~X<5>").canonical(), Equals("5"));
+			AssertThat(parsePSTree("~X<(1,2),S{3;{4+}}>").count(PSNode::Kind::N), Equals(1));
+			for (std::string bad : {"~Y<1,2>", "~X(1,2)", "<1,2]", "~X<1,1>", "!<1,2>"}) {
+				AssertThrows(std::invalid_argument, parsePSTree(bad));
+			}
+		});
+		it("gives the exact bottleneck Kalmanson orders of planted instances by non-crossing nodes", []() {
+			std::mt19937 rng(23);
+			auto cyclic = [](int n) {
+				std::vector<Order> out;
+				Order o(n);
+				std::iota(o.begin(), o.end(), 0);
+				do {
+					if (o[1] < o[n - 1]) {
+						out.push_back(o);
+					}
+				} while (std::next_permutation(o.begin() + 1, o.end()));
+				return out;
+			};
+			int nonPC = 0, sound = 0;
+			for (int n = 5; n <= 8; ++n) {
+				auto all = cyclic(n);
+				for (int t = 0; t < 40; ++t) {
+					// planted: d(x,y) = largest weight of the circular splits separating x and y
+					std::vector<std::pair<int, Dist>> S;
+					for (int i = 0; i < n; ++i) {
+						S.push_back({1 << i, 1});
+					}
+					for (int s = 0; s < n / 2 + 1; ++s) {
+						int a = std::uniform_int_distribution<int>(0, n - 1)(rng);
+						int len = std::uniform_int_distribution<int>(2, n - 2)(rng), m = 0;
+						for (int k = 0; k < len; ++k) {
+							m |= 1 << ((a + k) % n);
+						}
+						S.push_back({m, std::uniform_int_distribution<int>(2, 5)(rng)});
+					}
+					Order perm(n);
+					std::iota(perm.begin(), perm.end(), 0);
+					std::shuffle(perm.begin(), perm.end(), rng);
+					Matrix D(n, std::vector<Dist>(n, 0));
+					for (int x = 0; x < n; ++x) {
+						for (int y = x + 1; y < n; ++y) {
+							Dist w = 0;
+							for (auto [m, v] : S) {
+								if (((m >> x) & 1) != ((m >> y) & 1)) {
+									w = std::max(w, v);
+								}
+							}
+							D[perm[x]][perm[y]] = D[perm[y]][perm[x]] = w;
+						}
+					}
+					PSNode T = kalmansonTree(D);
+					AssertThat(parsePSTree(T.canonical()).canonical(), Equals(T.canonical()));
+					int k = 0;
+					for (const Order& o : all) {
+						bool K = bottleneckKalmanson(D, o);
+						k += K;
+						AssertThat(admitsCyclic(T, o), Equals(K));
+					}
+					nonPC += T.count(PSNode::Kind::N) > 0 && k < static_cast<int>(all.size());
+				}
+				// random matrices: sound (the connected levels are cyclic PC-trees of the chord arcs)
+				for (int t = 0; t < 40; ++t) {
+					Matrix D(n, std::vector<Dist>(n, 0));
+					for (int i = 0; i < n; ++i) {
+						for (int j = i + 1; j < n; ++j) {
+							D[i][j] = D[j][i] = std::uniform_int_distribution<int>(1, 4)(rng);
+						}
+					}
+					PSNode T = kalmansonTree(D);
+					for (const Order& o : all) {
+						if (bottleneckKalmanson(D, o)) {
+							++sound;
+							AssertThat(admitsCyclic(T, o), IsTrue());
+						}
+					}
+				}
+			}
+			AssertThat(nonPC, IsGreaterThan(50));
+			AssertThat(sound, IsGreaterThan(20));
+			Matrix M {{0, 1, 2, 1}, {1, 0, MISSING, 1}, {2, MISSING, 0, 1}, {1, 1, 1, 0}};
+			AssertThrows(std::invalid_argument, kalmansonTree(M));
+		});
 	});
 });
