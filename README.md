@@ -120,6 +120,15 @@ certificates) are sound but gain almost nothing: around another pivot, the rest 
 ultrametric cluster is again a single layer, and the S-nodes left with many missing entries have no
 row known on their whole block to serve as a pivot.
 
+Asymmetric dissimilarities are handled with the out-balls (rows) and the in-balls (columns): an order
+is compatible iff both are intervals. The side relation is the directed one, the layers rank the pairs
+`(d(p,x), d(x,p))` (both do not decrease away from p on each side, so elements with incomparable pairs
+lie on opposite sides), the templates, N5-N7, the exclusion certificate (`d(a,b) >= d(a,y), d(y,b)`
+and `d(b,a) >= d(b,y), d(y,a)` for y between a and b) and `restrictInsert` use both directions. On
+random two-way Robinson dissimilarities of 200 elements, the tree is a PC-tree in about 0.1 s, with
+or without missing entries; with 10 % missing entries it keeps about 10^2.6 orders, where the PQ-tree
+of the balls of the complete rows and columns keeps 10^49.
+
 `restrictInsert(D, p)` accepts a pivot whose row is incomplete ("restrict then insert"): the PSTree
 of the submatrix on the elements of known `d(p,x)` gives consecutive sets (leaves of nodes,
 neighbouring children of C-nodes), kept when the exclusion certificate keeps every element of

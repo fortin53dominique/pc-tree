@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <fstream>
 #include <numeric>
+#include <random>
 #include <set>
 
 #include <bandit/bandit.h>
@@ -163,6 +164,30 @@ std::vector<int> layers(const Matrix& D, int p) {
 	return layer;
 }
 
+//! Random asymmetric Robinson dissimilarity for 0 < 1 < ... < n-1: upper and lower parts are two
+//! independent Robinson dissimilarities (as random_robinson_directed in the robinson repository).
+Matrix randomDirected(int n, std::mt19937& rng) {
+	auto robinson = [&]() {
+		Matrix R(n, std::vector<Dist>(n, 0));
+		for (int k = 1; k < n; ++k) {
+			for (int i = 0; i + k < n; ++i) {
+				int j = i + k;
+				Dist base = k > 1 ? std::max(R[i][j - 1], R[i + 1][j]) : 0;
+				R[i][j] = R[j][i] = base + std::uniform_int_distribution<int>(k > 1 ? 0 : 1, 2)(rng);
+			}
+		}
+		return R;
+	};
+	Matrix F = robinson(), B = robinson(), D(n, std::vector<Dist>(n, 0));
+	for (int i = 0; i < n; ++i) {
+		for (int j = i + 1; j < n; ++j) {
+			D[i][j] = F[i][j];
+			D[j][i] = B[i][j];
+		}
+	}
+	return D;
+}
+
 }
 
 go_bandit([]() {
@@ -211,6 +236,53 @@ go_bandit([]() {
 			// 3 is placed between 2 and 4 ({1,2,3} and {2,3,4} certified); the order of 2 and 3
 			// stays free: 1 3 2 4 5 is only excluded by the triple (3, 2, 4), not by a pair
 			AssertThat(v.canonical(), Equals("[1,(2,3),4,5]"));
+		});
+		it("extends to asymmetric dissimilarities with out- and in-balls", []() {
+			std::mt19937 rng(42);
+			int checked = 0, complete = 0, pc = 0;
+			for (double rate : {0.0, 0.1, 0.3}) {
+				for (int t = 0; t < 150; ++t) {
+					int n = std::uniform_int_distribution<int>(4, 7)(rng);
+					int p = std::uniform_int_distribution<int>(0, n - 1)(rng);
+					Matrix D = randomDirected(n, rng);
+					std::bernoulli_distribution miss(rate);
+					for (int i = 0; i < n; ++i) {
+						for (int j = 0; j < n; ++j) {
+							if (i != j && i != p && j != p && miss(rng)) {
+								D[i][j] = MISSING;
+							}
+						}
+					}
+					PSTree T(D, p);
+					AssertThat(T.insertAllRows(), IsTrue()); // the natural order is compatible
+					T.inferLocal(true);
+					AssertThat(T.contradiction(), IsFalse());
+					PSNode v = T.normalize(true, true, true);
+					Matrix Dm = D; // incomplete row and column p for restrictInsert
+					int x = (p + 1) % n;
+					Dm[p][x] = Dm[x][p] = MISSING;
+					PSNode w = restrictInsert(Dm), u = restrictInsert(Dm, p);
+					PSTree Tm(Dm, p);
+					Order o(n);
+					std::iota(o.begin(), o.end(), 0);
+					do {
+						if (compatible(o, D)) {
+							AssertThat(T.admits(v, o), IsTrue());
+						}
+						if (compatible(o, Dm)) {
+							AssertThat(Tm.admits(w, o), IsTrue());
+							AssertThat(Tm.admits(u, o), IsTrue());
+						}
+					} while (std::next_permutation(o.begin(), o.end()));
+					++checked;
+					if (rate == 0.0) {
+						++complete;
+						pc += v.count(PSNode::Kind::S) == 0;
+					}
+				}
+			}
+			AssertThat(checked, Equals(450));
+			AssertThat(pc, Equals(complete)); // a PC-tree without missing entries
 		});
 		it("detects an odd cycle of side relations", []() {
 			// x=1, y=2, z=3 around p=0: 1,2 same side, 2,3 same side, 1,3 opposite

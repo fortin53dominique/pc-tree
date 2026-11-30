@@ -135,18 +135,32 @@ PSTree::PSTree(const Matrix& D, int p)
 	: m_D(D), m_p(p), m_n(static_cast<int>(D.size())), m_parent(m_n), m_parity(m_n, 0),
 	  m_layer(m_n, 0) {
 	std::iota(m_parent.begin(), m_parent.end(), 0);
-	std::vector<Dist> vals;
+	m_Dt.assign(m_n, std::vector<Dist>(m_n));
+	for (int i = 0; i < m_n; ++i) {
+		for (int j = 0; j < m_n; ++j) {
+			m_Dt[i][j] = D[j][i];
+		}
+	}
+	// layers: ranks of (d(p,x), d(x,p)) in lexicographic order; both entries do not decrease
+	// away from p on each side of a compatible order (only d(p,x) if column p is incomplete)
+	m_columnP = true;
+	for (int x = 0; x < m_n; ++x) {
+		if (x != p && D[x][p] == MISSING) {
+			m_columnP = false;
+		}
+	}
+	auto key = [&](int x) { return std::make_pair(D[p][x], m_columnP ? D[x][p] : Dist(0)); };
+	std::vector<std::pair<Dist, Dist>> vals;
 	for (int x = 0; x < m_n; ++x) {
 		if (x != p) {
-			vals.push_back(D[p][x]);
+			vals.push_back(key(x));
 		}
 	}
 	std::sort(vals.begin(), vals.end());
 	vals.erase(std::unique(vals.begin(), vals.end()), vals.end());
 	for (int x = 0; x < m_n; ++x) {
 		if (x != p) {
-			m_layer[x] = static_cast<int>(
-					std::lower_bound(vals.begin(), vals.end(), D[p][x]) - vals.begin());
+			m_layer[x] = static_cast<int>(std::lower_bound(vals.begin(), vals.end(), key(x)) - vals.begin());
 		}
 	}
 }
@@ -181,6 +195,13 @@ bool PSTree::insertRow(int q) {
 			continue;
 		}
 		Side t = sideRelation(m_D, m_p, q, x);
+		if (t == Side::Undecided && m_columnP) {
+			// on one side, d(p,.) and d(.,p) both do not decrease away from p
+			Dist oq = m_D[m_p][q], ox = m_D[m_p][x], iq = m_D[q][m_p], ix = m_D[x][m_p];
+			if ((oq < ox && iq > ix) || (oq > ox && iq < ix)) {
+				t = Side::Opposite;
+			}
+		}
 		if (t != Side::Undecided && !unite(q, x, t == Side::Same ? 0 : 1)) {
 			m_contradiction = true;
 		}
@@ -206,16 +227,22 @@ std::vector<int> PSTree::completeRows() const {
 }
 
 std::vector<std::vector<int>> PSTree::balls() const {
+	// out-balls of the complete rows of D, in-balls (out-balls of the transpose) of its complete columns
 	std::set<std::vector<int>> out;
-	for (int q : completeRows()) {
-		for (Dist r : m_D[q]) {
-			std::vector<int> B;
-			for (int x = 0; x < m_n; ++x) {
-				if (m_D[q][x] <= r) {
-					B.push_back(x);
-				}
+	for (const Matrix* M : std::initializer_list<const Matrix*> {&m_D, &m_Dt}) {
+		for (int q = 0; q < m_n; ++q) {
+			if (std::count((*M)[q].begin(), (*M)[q].end(), MISSING)) {
+				continue;
 			}
-			out.insert(B);
+			for (Dist r : (*M)[q]) {
+				std::vector<int> B;
+				for (int x = 0; x < m_n; ++x) {
+					if ((*M)[q][x] <= r) {
+						B.push_back(x);
+					}
+				}
+				out.insert(B);
+			}
 		}
 	}
 	return {out.begin(), out.end()};
@@ -230,28 +257,30 @@ int PSTree::inferLocal(bool incomplete) {
 		}
 		merges += distinct;
 	};
-	std::vector<int> rows;
-	if (incomplete) {
-		rows.resize(m_n);
-		std::iota(rows.begin(), rows.end(), 0);
-	} else {
-		rows = completeRows();
-	}
-	for (int q : rows) {
-		std::vector<int> K; // known entries of row q (p among them)
+	// out-balls (rows of D) and in-balls (rows of its transpose)
+	for (const Matrix* Mp : std::initializer_list<const Matrix*> {&m_D, &m_Dt}) {
+	const Matrix& M = *Mp;
+	for (int q = 0; q < m_n; ++q) {
+		if (!incomplete && std::count(M[q].begin(), M[q].end(), MISSING)) {
+			continue;
+		}
+		std::vector<int> K; // known entries of row q of M
 		std::set<Dist> radii;
 		for (int z = 0; z < m_n; ++z) {
-			if (m_D[q][z] != MISSING) {
+			if (M[q][z] != MISSING) {
 				K.push_back(z);
-				radii.insert(m_D[q][z]);
+				radii.insert(M[q][z]);
 			}
+		}
+		if (M[q][m_p] == MISSING) {
+			continue; // the templates need p among the known entries
 		}
 		for (Dist r : radii) {
 			std::vector<bool> in(m_n, false);
 			std::vector<int> X;
 			size_t size = 0;
 			for (int z : K) {
-				if (m_D[q][z] <= r) {
+				if (M[q][z] != MISSING && M[q][z] <= r) {
 					in[z] = true;
 					++size;
 					if (z != m_p) {
@@ -308,6 +337,7 @@ int PSTree::inferLocal(bool incomplete) {
 			}
 		}
 	}
+	}
 	return merges;
 }
 
@@ -336,26 +366,27 @@ PSNode PSTree::normalize(bool templates, bool blockRows, bool exclusion) {
 }
 
 std::vector<std::vector<int>> PSTree::ballsOn(const std::vector<int>& S) const {
+	// out-balls (D) and in-balls (transpose) of the rows complete, or known on S, restricted to S
 	std::set<std::vector<int>> out;
-	for (int q = 0; q < m_n; ++q) {
-		bool use = true;
-		if (m_blockRows) { // known on S
-			use = std::none_of(S.begin(), S.end(), [&](int z) { return m_D[q][z] == MISSING; });
-		} else { // complete
-			use = std::none_of(m_D[q].begin(), m_D[q].end(), [](Dist d) { return d == MISSING; });
-		}
-		if (!use) {
-			continue;
-		}
-		for (int c : S) {
-			std::vector<int> B;
-			for (int z : S) {
-				if (m_D[q][z] <= m_D[q][c]) {
-					B.push_back(z);
-				}
+	for (const Matrix* Mp : std::initializer_list<const Matrix*> {&m_D, &m_Dt}) {
+		const Matrix& M = *Mp;
+		for (int q = 0; q < m_n; ++q) {
+			bool use = m_blockRows
+					? std::none_of(S.begin(), S.end(), [&](int z) { return M[q][z] == MISSING; })
+					: !std::count(M[q].begin(), M[q].end(), MISSING);
+			if (!use) {
+				continue;
 			}
-			std::sort(B.begin(), B.end());
-			out.insert(B);
+			for (int c : S) {
+				std::vector<int> B;
+				for (int z : S) {
+					if (M[q][z] <= M[q][c]) {
+						B.push_back(z);
+					}
+				}
+				std::sort(B.begin(), B.end());
+				out.insert(B);
+			}
 		}
 	}
 	return {out.begin(), out.end()};
@@ -556,19 +587,22 @@ PSNode PSTree::blockSubtree(const std::vector<int>& X) const {
 	if (m_exclusion) {
 		// balls of every row restricted to its known entries in X, kept when the
 		// exclusion certificate makes them consecutive within X (X is consecutive)
-		for (int q = 0; q < m_n; ++q) {
-			for (int c : X) {
-				if (m_D[q][c] == MISSING) {
-					continue;
-				}
-				std::vector<int> B;
-				for (int z : X) {
-					if (m_D[q][z] != MISSING && m_D[q][z] <= m_D[q][c]) {
-						B.push_back(z);
+		for (const Matrix* Mp : std::initializer_list<const Matrix*> {&m_D, &m_Dt}) {
+			const Matrix& M = *Mp;
+			for (int q = 0; q < m_n; ++q) {
+				for (int c : X) {
+					if (M[q][c] == MISSING) {
+						continue;
 					}
-				}
-				if (B.size() >= 2 && B.size() < X.size() && !sets.count(B) && forcedConsecutive(B, X)) {
-					sets.insert(B);
+					std::vector<int> B;
+					for (int z : X) {
+						if (M[q][z] != MISSING && M[q][z] <= M[q][c]) {
+							B.push_back(z);
+						}
+					}
+					if (B.size() >= 2 && B.size() < X.size() && !sets.count(B) && forcedConsecutive(B, X)) {
+						sets.insert(B);
+					}
 				}
 			}
 		}
@@ -794,8 +828,13 @@ bool excluded(const Matrix& D, const std::vector<int>& X, int y) {
 	size_t comps = X.size();
 	for (size_t i = 0; i < X.size() && comps > 1; ++i) {
 		for (size_t j = i + 1; j < X.size() && comps > 1; ++j) {
-			Dist ab = D[X[i]][X[j]];
-			if (ab == MISSING || !(larger(D[X[i]][y], ab) || larger(D[X[j]][y], ab))) {
+			// y between a and b: d(a,b) >= d(a,y), d(y,b) and d(b,a) >= d(b,y), d(y,a), whatever
+			// the orientation of a and b
+			int a = X[i], b = X[j];
+			Dist ab = D[a][b], ba = D[b][a];
+			bool excl = (ab != MISSING && (larger(D[a][y], ab) || larger(D[y][b], ab)))
+					|| (ba != MISSING && (larger(D[b][y], ba) || larger(D[y][a], ba)));
+			if (!excl) {
 				continue;
 			}
 			int ri = root(static_cast<int>(i)), rj = root(static_cast<int>(j));
@@ -855,7 +894,7 @@ PSNode restrictInsert(const Matrix& D, int p, size_t maxInsertBlock) {
 	std::vector<int> K {p}, M;
 	for (int x = 0; x < n; ++x) {
 		if (x != p) {
-			(D[p][x] == MISSING ? M : K).push_back(x);
+			(D[p][x] == MISSING || D[x][p] == MISSING ? M : K).push_back(x);
 		}
 	}
 	std::sort(K.begin(), K.end());
@@ -952,6 +991,9 @@ int mostCompleteRow(const Matrix& D) {
 	long fewest = -1;
 	for (int q = 0; q < static_cast<int>(D.size()); ++q) {
 		long missing = std::count(D[q].begin(), D[q].end(), MISSING);
+		for (size_t x = 0; x < D.size(); ++x) {
+			missing += D[x][q] == MISSING;
+		}
 		if (fewest < 0 || missing < fewest) {
 			best = q;
 			fewest = missing;

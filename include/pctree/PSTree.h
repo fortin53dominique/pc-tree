@@ -32,7 +32,14 @@
  *    the inner block, the one-element sectors and, per such sector, the
  *    subtree of the PC-tree of the balls restricted to it (ultrametrics).
  * The tree is an over-approximation: its orders contain every order
- * compatible with the known entries. Without missing entries it is a PC-tree
+ * compatible with the known entries.
+ *
+ * Asymmetric dissimilarities: an order is compatible iff the out-balls (rows) and
+ * the in-balls (columns) are intervals. The side relation is the directed one,
+ * the layers rank the pairs (d(p,x), d(x,p)) lexicographically (both do not
+ * decrease away from p on each side: incomparable pairs are on opposite sides),
+ * and the templates, N5-N7, the exclusion certificate and restrictInsert use the
+ * rows of D and of its transpose. Without missing entries it is a PC-tree
  * in all the experiments of the prototype (robinson/experiments/pstree*.jl).
  */
 #pragma once
@@ -168,6 +175,8 @@ private:
 			const std::vector<int>& X) const;
 
 	const Matrix& m_D;
+	Matrix m_Dt; //!< transpose: its rows are the columns of D (in-balls)
+	bool m_columnP = true; //!< column p complete: layers by (d(p,x), d(x,p))
 	int m_p;
 	int m_n;
 	std::vector<int> m_parent;
