@@ -90,6 +90,9 @@ if(PCTREE_BUILD_TESTS)
     add_executable(pstree_bench test/pstree_bench.cpp)
     target_link_libraries(pstree_bench PRIVATE ${PROJECT_NAME})
 
+    add_executable(kalmanson_chord test/kalmanson_chord.cpp)
+    target_link_libraries(kalmanson_chord PRIVATE ${PROJECT_NAME})
+
     add_test(NAME test_suite COMMAND test_suite)
     add_test(NAME test_pstree COMMAND test_pstree)
     add_test(NAME test-auto COMMAND test-auto)

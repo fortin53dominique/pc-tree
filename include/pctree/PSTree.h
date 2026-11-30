@@ -70,6 +70,37 @@ enum class Side { Same, Opposite, Undecided };
  */
 Side sideRelation(const Matrix& D, int p, int x, int y);
 
+/**
+ * Bottleneck Kalmanson property (symmetric matrices, cyclic orders): for four
+ * elements in cyclic order i, j, k, l, the crossing matching {ik, jl} has the
+ * largest bottleneck, max(d(i,k), d(j,l)) >= max(d(i,j), d(k,l)) and
+ * >= max(d(i,l), d(j,k)). With missing entries, an inequality is required
+ * when its four entries are known.
+ */
+bool bottleneckKalmanson(const Matrix& D, const std::vector<int>& cyclicOrder);
+
+/**
+ * Chord relation of x and y with respect to the chord (p, q), for the
+ * bottleneck Kalmanson property; m(ab, ce) = max(d(a,b), d(c,e)). If x and y
+ * are separated by the chord, {pq, xy} is the crossing matching: so
+ * m(pq, xy) < m(px, qy) or m(pq, xy) < m(py, qx) gives the same side, and
+ * m(pq, xy) larger than both gives opposite sides (matchings with a missing
+ * entry are ignored). For q = p it is sideRelation: the side lemma of
+ * Robinson dissimilarities is the chord rule of a chord reduced to a point.
+ */
+Side chordRelation(const Matrix& D, int p, int q, int x, int y);
+
+enum class Precedence { Before, After, Undecided };
+
+/**
+ * Order of x and y on the same arc of the chord (p, q), going from p to q:
+ * Before (x first) if m(py, xq) > m(px, yq), After if it is smaller, since the
+ * crossing matching of p, x, y, q is {py, xq}. Undecided on equality, on a
+ * missing entry, and always for q = p (both matchings coincide): the layers of
+ * a Robinson pivot do not come from the Kalmanson property.
+ */
+Precedence chordPrecedence(const Matrix& D, int p, int q, int x, int y);
+
 //! Node of a normalized PSTree.
 struct PSNode {
 	enum class Kind { Leaf, P, C, S };
