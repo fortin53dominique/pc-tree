@@ -120,6 +120,15 @@ certificates) are sound but gain almost nothing: around another pivot, the rest 
 ultrametric cluster is again a single layer, and the S-nodes left with many missing entries have no
 row known on their whole block to serve as a pivot.
 
+`restrictInsert(D, p)` accepts a pivot whose row is incomplete ("restrict then insert"): the PSTree
+of the submatrix on the elements of known `d(p,x)` gives consecutive sets (leaves of nodes,
+neighbouring children of C-nodes), kept when the exclusion certificate keeps every element of
+missing `d(p,x)` out of them, or with one such element added when the certificate keeps every other
+element out; the result is the PC-tree of these sets on all elements. It is sound, without S-nodes,
+and precise when few entries of row p are missing (ultrametrics of 200 elements, 5 % missing
+everywhere: about 10^109 orders), but with many missing entries in row p the elements that cannot be
+placed collapse the tree into large P-nodes (30 %: about 10^367 orders, close to 200!).
+
 ## Julia interface (`pq_tree`)
 
 The folder [`pq_tree`](./pq_tree) wraps the PC-tree in a Julia module through [CxxWrap.jl](https://github.com/JuliaInterop/CxxWrap.jl):

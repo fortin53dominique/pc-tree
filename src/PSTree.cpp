@@ -528,16 +528,6 @@ PSNode convert(PCNode* u, const std::map<PCNode*, int>& elemOf) {
 }
 
 PSNode PSTree::blockSubtree(const std::vector<int>& X) const {
-	// PC-tree of the balls restricted to X, plus a dummy leaf for linear orders
-	std::vector<PCNode*> added;
-	PCTree tree(static_cast<int>(X.size()) + 1, &added);
-	PCNode* dummy = added.back();
-	std::map<int, PCNode*> leafOf;
-	std::map<PCNode*, int> elemOf;
-	for (size_t i = 0; i < X.size(); ++i) {
-		leafOf[X[i]] = added[i];
-		elemOf[added[i]] = X[i];
-	}
 	std::set<std::vector<int>> sets;
 	for (const auto& B : ballsOn(X)) {
 		sets.insert(B);
@@ -562,72 +552,15 @@ PSNode PSTree::blockSubtree(const std::vector<int>& X) const {
 			}
 		}
 	}
-	for (const auto& B : sets) {
-		std::vector<PCNode*> L;
-		for (int x : B) {
-			L.push_back(leafOf[x]);
-		}
-		if (L.size() >= 2 && L.size() < X.size()) {
-			tree.makeConsecutive(L);
-		}
-	}
-	// root at the neighbour of the dummy leaf; the linear order starts after the dummy
-	PCNode* root = dummy->getParent();
-	tree.changeRoot(root);
-	std::vector<PCNode*> kids(root->children().begin(), root->children().end());
-	auto it = std::find(kids.begin(), kids.end(), dummy);
-	std::rotate(kids.begin(), it, kids.end());
-	kids.erase(kids.begin());
-	std::vector<PSNode> ch;
-	for (PCNode* c : kids) {
-		ch.push_back(convert(c, elemOf));
-	}
-	if (ch.size() == 1) {
-		return ch.front();
-	}
-	return PSNode::make(
-			root->getNodeType() == PCNodeType::CNode ? PSNode::Kind::C : PSNode::Kind::P,
-			std::move(ch));
+	return pcTreeOf(X, {sets.begin(), sets.end()});
 }
 
 bool PSTree::forcedConsecutive(const std::vector<int>& X, const std::vector<int>& L) const {
-	if (X.size() <= 1) {
-		return true;
-	}
 	std::vector<bool> inX(m_n, false);
 	for (int x : X) {
 		inX[x] = true;
 	}
-	auto larger = [](Dist a, Dist ab) { return a != MISSING && a > ab; };
-	for (int y : L) {
-		if (inX[y]) {
-			continue;
-		}
-		// union-find on X: a and b joined when y cannot lie between them
-		std::vector<int> parent(X.size());
-		std::iota(parent.begin(), parent.end(), 0);
-		std::function<int(int)> root = [&](int i) {
-			return parent[i] == i ? i : parent[i] = root(parent[i]);
-		};
-		size_t comps = X.size();
-		for (size_t i = 0; i < X.size() && comps > 1; ++i) {
-			for (size_t j = i + 1; j < X.size() && comps > 1; ++j) {
-				Dist ab = m_D[X[i]][X[j]];
-				if (ab == MISSING || !(larger(m_D[X[i]][y], ab) || larger(m_D[X[j]][y], ab))) {
-					continue;
-				}
-				int ri = root(static_cast<int>(i)), rj = root(static_cast<int>(j));
-				if (ri != rj) {
-					parent[ri] = rj;
-					--comps;
-				}
-			}
-		}
-		if (comps > 1) {
-			return false;
-		}
-	}
-	return true;
+	return std::all_of(L.begin(), L.end(), [&](int y) { return inX[y] || excluded(m_D, X, y); });
 }
 
 bool PSTree::implied(const std::vector<int>& leaves, const std::vector<std::vector<int>>& sets,
@@ -827,6 +760,169 @@ PSNode recurse(const Matrix& D, int p, const PSNode& v, RecursivePivot pivot, in
 	T.inferLocal(true);
 	PSNode u = recurse(sub, pl, T.normalize(true, true, exclusion), pivot, depth - 1, exclusion);
 	return sElements(u) < sElements(w) ? relabel(u, L) : w;
+}
+
+bool excluded(const Matrix& D, const std::vector<int>& X, int y) {
+	if (X.size() <= 1) {
+		return true;
+	}
+	auto larger = [](Dist a, Dist ab) { return a != MISSING && a > ab; };
+	std::vector<int> parent(X.size());
+	std::iota(parent.begin(), parent.end(), 0);
+	std::function<int(int)> root = [&](int i) { return parent[i] == i ? i : parent[i] = root(parent[i]); };
+	size_t comps = X.size();
+	for (size_t i = 0; i < X.size() && comps > 1; ++i) {
+		for (size_t j = i + 1; j < X.size() && comps > 1; ++j) {
+			Dist ab = D[X[i]][X[j]];
+			if (ab == MISSING || !(larger(D[X[i]][y], ab) || larger(D[X[j]][y], ab))) {
+				continue;
+			}
+			int ri = root(static_cast<int>(i)), rj = root(static_cast<int>(j));
+			if (ri != rj) {
+				parent[ri] = rj;
+				--comps;
+			}
+		}
+	}
+	return comps == 1;
+}
+
+PSNode pcTreeOf(const std::vector<int>& elems, const std::vector<std::vector<int>>& sets) {
+	if (elems.size() == 1) {
+		return PSNode::makeLeaf(elems.front());
+	}
+	std::vector<PCNode*> added;
+	PCTree tree(static_cast<int>(elems.size()) + 1, &added);
+	PCNode* dummy = added.back();
+	std::map<int, PCNode*> leafOf;
+	std::map<PCNode*, int> elemOf;
+	for (size_t i = 0; i < elems.size(); ++i) {
+		leafOf[elems[i]] = added[i];
+		elemOf[added[i]] = elems[i];
+	}
+	for (const auto& B : sets) {
+		std::vector<PCNode*> L;
+		for (int x : B) {
+			auto it = leafOf.find(x);
+			if (it != leafOf.end()) {
+				L.push_back(it->second);
+			}
+		}
+		if (L.size() >= 2 && L.size() < elems.size()) {
+			tree.makeConsecutive(L); // false (left unchanged) only if D is not Robinson
+		}
+	}
+	// root at the neighbour of the dummy leaf; the linear order starts after the dummy
+	PCNode* root = dummy->getParent();
+	tree.changeRoot(root);
+	std::vector<PCNode*> kids(root->children().begin(), root->children().end());
+	std::rotate(kids.begin(), std::find(kids.begin(), kids.end(), dummy), kids.end());
+	kids.erase(kids.begin());
+	std::vector<PSNode> ch;
+	for (PCNode* c : kids) {
+		ch.push_back(convert(c, elemOf));
+	}
+	if (ch.size() == 1) {
+		return ch.front();
+	}
+	return PSNode::make(root->getNodeType() == PCNodeType::CNode ? PSNode::Kind::C : PSNode::Kind::P,
+			std::move(ch));
+}
+
+PSNode restrictInsert(const Matrix& D, int p, size_t maxInsertBlock) {
+	int n = static_cast<int>(D.size());
+	std::vector<int> K {p}, M;
+	for (int x = 0; x < n; ++x) {
+		if (x != p) {
+			(D[p][x] == MISSING ? M : K).push_back(x);
+		}
+	}
+	std::sort(K.begin(), K.end());
+	size_t k = K.size();
+	Matrix sub(k, std::vector<Dist>(k));
+	int pl = 0;
+	for (size_t i = 0; i < k; ++i) {
+		if (K[i] == p) {
+			pl = static_cast<int>(i);
+		}
+		for (size_t j = 0; j < k; ++j) {
+			sub[i][j] = D[K[i]][K[j]];
+		}
+	}
+	PSTree T(sub, pl);
+	T.insertAllRows();
+	T.inferLocal(true);
+	PSNode v = T.normalize(true, true, true);
+	if (M.empty()) {
+		return relabel(v, K);
+	}
+	// consecutive sets of the restricted tree (labels of D)
+	std::vector<std::vector<int>> cands;
+	std::function<void(const PSNode&)> collect = [&](const PSNode& u) {
+		if (u.kind == PSNode::Kind::Leaf) {
+			return;
+		}
+		std::vector<int> L;
+		for (int x : u.leaves()) {
+			L.push_back(K[x]);
+		}
+		cands.push_back(L);
+		if (u.kind == PSNode::Kind::C) {
+			for (size_t i = 0; i + 1 < u.children.size(); ++i) {
+				std::vector<int> pair;
+				for (size_t j = i; j <= i + 1; ++j) {
+					for (int x : u.children[j].leaves()) {
+						pair.push_back(K[x]);
+					}
+				}
+				cands.push_back(pair);
+			}
+		}
+		for (const PSNode& c : u.children) {
+			collect(c);
+		}
+	};
+	collect(v);
+	// X stays consecutive when every m of M is excluded from it; X + {m} is
+	// consecutive when every other element is excluded from it (X is consecutive
+	// among K, so an element of K could only separate m from X).
+	std::vector<std::vector<int>> kept;
+	std::set<std::vector<int>> seen;
+	for (auto X : cands) {
+		std::sort(X.begin(), X.end());
+		if (!seen.insert(X).second) {
+			continue;
+		}
+		std::vector<int> in;
+		for (int m : M) {
+			if (!excluded(D, X, m)) {
+				in.push_back(m);
+			}
+		}
+		if (in.empty()) {
+			kept.push_back(X);
+			continue;
+		}
+		if (in.size() > 1 || X.size() > maxInsertBlock) {
+			continue;
+		}
+		std::vector<int> Y = X;
+		Y.push_back(in.front());
+		std::vector<bool> inY(n, false);
+		for (int y : Y) {
+			inY[y] = true;
+		}
+		bool ok = true;
+		for (int y = 0; y < n && ok; ++y) {
+			ok = inY[y] || excluded(D, Y, y);
+		}
+		if (ok) {
+			kept.push_back(Y);
+		}
+	}
+	std::vector<int> all(n);
+	std::iota(all.begin(), all.end(), 0);
+	return pcTreeOf(all, kept);
 }
 
 bool readMatrix(std::istream& is, Matrix& D, int& p) {

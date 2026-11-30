@@ -200,6 +200,18 @@ go_bandit([]() {
 					{18, 18, 18, 18, 18, 18, 18, 16, 0}};
 			AssertThat(normalized(E, 0), Equals("(((1,2),(4,5),(6,7),3),(8,9))"));
 		});
+		it("restricts then inserts with an incomplete row p", []() {
+			// path metric 1-2-3-4-5 with d(1,3) missing, pivot 1
+			Matrix D {{0, 1, MISSING, 3, 4}, {1, 0, 1, 2, 3}, {MISSING, 1, 0, 1, 2}, {3, 2, 1, 0, 1},
+					{4, 3, 2, 1, 0}};
+			PSNode v = restrictInsert(D, 0);
+			AssertThat(v.count(PSNode::Kind::S), Equals(0));
+			PSTree T(D, 0);
+			AssertThat(T.admits(v, {0, 1, 2, 3, 4}), IsTrue());
+			// 3 is placed between 2 and 4 ({1,2,3} and {2,3,4} certified); the order of 2 and 3
+			// stays free: 1 3 2 4 5 is only excluded by the triple (3, 2, 4), not by a pair
+			AssertThat(v.canonical(), Equals("[1,(2,3),4,5]"));
+		});
 		it("detects an odd cycle of side relations", []() {
 			// x=1, y=2, z=3 around p=0: 1,2 same side, 2,3 same side, 1,3 opposite
 			Matrix D {{0, 5, 5, 5}, {5, 0, 1, 9}, {5, 1, 0, 1}, {5, 9, 1, 0}};
@@ -230,6 +242,17 @@ go_bandit([]() {
 				AssertThat(sElements(v3), IsLessThanOrEqualTo(sElements(v2)));
 				PSNode v5 = T2.normalize(true, true, true);
 				PSNode v6 = recurse(D, p, v5, RecursivePivot::End, 5, true);
+				// incomplete row p: d(p,x) removed for the first one or two elements x != p
+				Matrix Dm = D;
+				int removed = 0;
+				for (int x = 0; x < static_cast<int>(D.size()) && removed < 1 + (cases % 2); ++x) {
+					if (x != p) {
+						Dm[p][x] = Dm[x][p] = MISSING;
+						++removed;
+					}
+				}
+				PSNode v7 = restrictInsert(Dm, p);
+				PSTree T7(Dm, p);
 				AssertThat(T2.contradiction(), IsFalse());
 				snodes += v.count(PSNode::Kind::S) > 0;
 				++cases;
@@ -252,6 +275,9 @@ go_bandit([]() {
 							AssertThat(T2.admits(v4, o), IsTrue());
 							AssertThat(T2.admits(v5, o), IsTrue()); // exclusion certificates
 							AssertThat(T2.admits(v6, o), IsTrue()); // recursion with certificates
+						}
+						if (compatible(o, Dm)) { // restrict then insert, incomplete row p
+							AssertThat(T7.admits(v7, o), IsTrue());
 						}
 					} while (std::next_permutation(o.begin(), o.end()));
 					++checked;
