@@ -123,11 +123,14 @@ row known on their whole block to serve as a pivot.
 `restrictInsert(D, p)` accepts a pivot whose row is incomplete ("restrict then insert"): the PSTree
 of the submatrix on the elements of known `d(p,x)` gives consecutive sets (leaves of nodes,
 neighbouring children of C-nodes), kept when the exclusion certificate keeps every element of
-missing `d(p,x)` out of them, or with one such element added when the certificate keeps every other
-element out; the result is the PC-tree of these sets on all elements. It is sound, without S-nodes,
-and precise when few entries of row p are missing (ultrametrics of 200 elements, 5 % missing
-everywhere: about 10^109 orders), but with many missing entries in row p the elements that cannot be
-placed collapse the tree into large P-nodes (30 %: about 10^367 orders, close to 200!).
+missing `d(p,x)` out of them, or with all such elements that are not excluded added at once when the
+certificate keeps every other element out; the result is the PC-tree of these sets on all elements.
+`restrictInsert(D)` takes as pivot the element whose row is the most complete. It is sound, without
+S-nodes, and precise when few entries are missing; with many missing entries the elements that cannot
+be placed collapse the tree into large P-nodes. On 200 elements with 10 % missing entries
+everywhere, the orders drop from about 10^232 (one element at a time, random pivot) to 10^180
+(several at once) and 10^121 (most complete row) for ultrametrics, from 10^95 to 10^81 and 10^47 for
+random Robinson dissimilarities; with 30 %, the tree still keeps little (10^292 to 10^367).
 
 ## Julia interface (`pq_tree`)
 

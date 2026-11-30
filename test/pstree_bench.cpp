@@ -15,7 +15,8 @@
  *                     [complete|incomplete, default complete: rows used by inferLocal and,
  *                      for incomplete, the rows known on each S-node by normalize]
  *                     [none|complete|corner|end, default none: pivot of the recursive PSTrees]
- *                     [rowp: entries of row p removed too, restrict then insert (restrictInsert)]
+ *                     [rowp: entries of row p removed too, restrict then insert (restrictInsert)
+ *                      around p; rowbest: likewise around the most complete row]
  *                     [exclusion: N5-N7 also accept the sets certified by forcedConsecutive]
  */
 #include <pctree/PSTree.h>
@@ -107,7 +108,8 @@ int main(int argc, char* argv[]) {
 	bool incomplete = argc > 3 && std::string(argv[3]) == "incomplete";
 	std::string rec = argc > 4 ? argv[4] : "none";
 	bool exclusion = argc > 5 && std::string(argv[5]) == "exclusion";
-	bool rowp = argc > 6 && std::string(argv[6]) == "rowp";
+	bool rowbest = argc > 6 && std::string(argv[6]) == "rowbest";
+	bool rowp = rowbest || (argc > 6 && std::string(argv[6]) == "rowp");
 	std::mt19937 rng(34);
 	std::cout << "generator      n  missing |   ms/inst  sectors  S-nodes  S-elems  P-nodes  C-nodes  log10(PC orders)  admitted\n";
 	for (std::string kind : {"random", "plateau", "ultrametric"}) {
@@ -135,7 +137,9 @@ int main(int argc, char* argv[]) {
 					PSTree T(D, p);
 					T.insertAllRows();
 					T.inferLocal(incomplete);
-					PSNode v = rowp ? restrictInsert(D, p) : T.normalize(true, incomplete, exclusion);
+					PSNode v = rowbest ? restrictInsert(D)
+							: rowp	   ? restrictInsert(D, p)
+									   : T.normalize(true, incomplete, exclusion);
 					if (rec != "none") {
 						v = recurse(D, p, v,
 								rec == "corner"	 ? RecursivePivot::Corner

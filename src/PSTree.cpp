@@ -883,9 +883,10 @@ PSNode restrictInsert(const Matrix& D, int p, size_t maxInsertBlock) {
 		}
 	};
 	collect(v);
-	// X stays consecutive when every m of M is excluded from it; X + {m} is
+	// X stays consecutive when every m of M is excluded from it; otherwise X + S,
+	// S the elements of M not excluded from X (inserted all at once), is
 	// consecutive when every other element is excluded from it (X is consecutive
-	// among K, so an element of K could only separate m from X).
+	// among K, so an element of K could only separate S from X).
 	std::vector<std::vector<int>> kept;
 	std::set<std::vector<int>> seen;
 	for (auto X : cands) {
@@ -903,11 +904,11 @@ PSNode restrictInsert(const Matrix& D, int p, size_t maxInsertBlock) {
 			kept.push_back(X);
 			continue;
 		}
-		if (in.size() > 1 || X.size() > maxInsertBlock) {
+		if (X.size() > maxInsertBlock) {
 			continue;
 		}
-		std::vector<int> Y = X;
-		Y.push_back(in.front());
+		std::vector<int> Y = X; // X with every element of M that is not excluded from it
+		Y.insert(Y.end(), in.begin(), in.end());
 		std::vector<bool> inY(n, false);
 		for (int y : Y) {
 			inY[y] = true;
@@ -923,6 +924,23 @@ PSNode restrictInsert(const Matrix& D, int p, size_t maxInsertBlock) {
 	std::vector<int> all(n);
 	std::iota(all.begin(), all.end(), 0);
 	return pcTreeOf(all, kept);
+}
+
+int mostCompleteRow(const Matrix& D) {
+	int best = 0;
+	long fewest = -1;
+	for (int q = 0; q < static_cast<int>(D.size()); ++q) {
+		long missing = std::count(D[q].begin(), D[q].end(), MISSING);
+		if (fewest < 0 || missing < fewest) {
+			best = q;
+			fewest = missing;
+		}
+	}
+	return best;
+}
+
+PSNode restrictInsert(const Matrix& D, size_t maxInsertBlock) {
+	return restrictInsert(D, mostCompleteRow(D), maxInsertBlock);
 }
 
 bool readMatrix(std::istream& is, Matrix& D, int& p) {

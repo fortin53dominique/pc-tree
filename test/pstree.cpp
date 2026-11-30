@@ -253,6 +253,7 @@ go_bandit([]() {
 				}
 				PSNode v7 = restrictInsert(Dm, p);
 				PSTree T7(Dm, p);
+				PSNode v8 = restrictInsert(Dm); // around the most complete row
 				AssertThat(T2.contradiction(), IsFalse());
 				snodes += v.count(PSNode::Kind::S) > 0;
 				++cases;
@@ -278,6 +279,7 @@ go_bandit([]() {
 						}
 						if (compatible(o, Dm)) { // restrict then insert, incomplete row p
 							AssertThat(T7.admits(v7, o), IsTrue());
+							AssertThat(T7.admits(v8, o), IsTrue());
 						}
 					} while (std::next_permutation(o.begin(), o.end()));
 					++checked;

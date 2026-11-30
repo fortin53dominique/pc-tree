@@ -220,13 +220,20 @@ PSNode pcTreeOf(const std::vector<int>& elems, const std::vector<std::vector<int
  * compatible orders of K + {p}; then the elements M of missing d(p,x) are
  * inserted: a consecutive set X of that tree (leaves of a node, two neighbouring
  * children of a C-node) stays consecutive when every m of M is excluded from X
- * by the certificate, and when a single m is not excluded, X + {m} is kept if
- * every other element is excluded from it (tried for |X| <= \p maxInsertBlock). The result is the PC-tree of these sets on all elements,
+ * by the certificate; otherwise X + S, S the elements of M not excluded from X
+ * (inserted all at once), is kept if every other element is excluded from it
+ * (tried for |X| <= \p maxInsertBlock). The result is the PC-tree of these sets on all elements,
  * sound (every compatible order is one of its orders); the inner structure of the
  * S-nodes of the restricted tree is lost. With a complete row p, it is the
  * PSTree normalized with all options.
  */
 PSNode restrictInsert(const Matrix& D, int p, size_t maxInsertBlock = 64);
+
+//! Element whose row has the fewest missing entries (smallest on ties).
+int mostCompleteRow(const Matrix& D);
+
+//! restrictInsert around the element whose row is the most complete.
+PSNode restrictInsert(const Matrix& D, size_t maxInsertBlock = 64);
 
 //! Number of elements in the S-nodes of a tree.
 int sElements(const PSNode& v);
