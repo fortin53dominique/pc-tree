@@ -159,6 +159,19 @@ everywhere, the orders drop from about 10^232 (one element at a time, random piv
 (several at once) and 10^121 (most complete row) for ultrametrics, from 10^95 to 10^81 and 10^47 for
 random Robinson dissimilarities; with 30 %, the tree still keeps little (10^292 to 10^367).
 
+**Chord rule (bottleneck Kalmanson).** For cyclic orders, the bottleneck Kalmanson property asks
+that, for any four elements in cyclic order i, j, k, l, the crossing matching {ik, jl} have the
+largest bottleneck `max`. `chordRelation(D, p, q, x, y)` says whether x and y are on the same side of
+the chord (p, q) or on opposite sides (same if `max(d(p,q), d(x,y))` is smaller than
+`max(d(p,x), d(q,y))` or `max(d(p,y), d(q,x))`, opposite if it is larger than both), and
+`chordPrecedence(D, p, q, x, y)` orders two elements of the same arc from p. For `q = p` the chord
+relation is `sideRelation`: the side lemma of Robinson dissimilarities is the chord rule of a chord
+reduced to a point, whereas the precedence is then undecided (the layers of a pivot are proper to
+the Robinson property). `test/kalmanson_chord.cpp` checks both rules by brute force (no error on
+n = 4 to 7) and the chord S-node (sides closed by parity, precedences along the arcs): it contains
+every Kalmanson order for every chord, and is exact for all chords at n = 4, 970 of 3000 at n = 5,
+390 of 4500 at n = 6, 29 of 2100 at n = 7.
+
 ## Julia interface (`pq_tree`)
 
 The folder [`pq_tree`](./pq_tree) wraps the PC-tree in a Julia module through [CxxWrap.jl](https://github.com/JuliaInterop/CxxWrap.jl):

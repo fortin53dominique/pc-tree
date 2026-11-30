@@ -441,5 +441,91 @@ go_bandit([]() {
 			AssertThat(snodes, IsGreaterThan(0));
 			AssertThat(checked, IsGreaterThan(500));
 		});
+		it("reduces the chord rule of a point chord to the side relation", []() {
+			std::mt19937 rng(11);
+			for (int t = 0; t < 200; ++t) {
+				int n = 6;
+				Matrix D(n, std::vector<Dist>(n, 0));
+				for (int i = 0; i < n; ++i) {
+					for (int j = i + 1; j < n; ++j) {
+						D[i][j] = D[j][i] = std::uniform_int_distribution<int>(0, 5)(rng) == 0
+								? MISSING : std::uniform_int_distribution<int>(1, 4)(rng);
+					}
+				}
+				for (int p = 0; p < n; ++p) {
+					for (int x = 0; x < n; ++x) {
+						for (int y = 0; y < n; ++y) {
+							if (x != p && y != p && x != y) {
+								AssertThat(chordRelation(D, p, p, x, y) == sideRelation(D, p, x, y), IsTrue());
+								AssertThat(chordPrecedence(D, p, p, x, y) == Precedence::Undecided, IsTrue());
+							}
+						}
+					}
+				}
+			}
+		});
+		it("decides chord sides and precedences that hold in every bottleneck Kalmanson order", []() {
+			std::mt19937 rng(47);
+			long decided = 0, precedences = 0;
+			for (int n = 5; n <= 7; ++n) {
+				int instances = 0;
+				for (int t = 0; t < 100000 && instances < (n < 7 ? 150 : 40); ++t) {
+					Matrix D(n, std::vector<Dist>(n, 0));
+					for (int i = 0; i < n; ++i) {
+						for (int j = i + 1; j < n; ++j) {
+							D[i][j] = D[j][i] = std::uniform_int_distribution<int>(0, 7)(rng) == 0
+									? MISSING : std::uniform_int_distribution<int>(1, 4)(rng);
+						}
+					}
+					std::vector<Order> K; // cyclic orders, 0 first
+					Order o(n);
+					std::iota(o.begin(), o.end(), 0);
+					do {
+						if (bottleneckKalmanson(D, o)) {
+							K.push_back(o);
+						}
+					} while (std::next_permutation(o.begin() + 1, o.end()));
+					if (K.empty()) {
+						continue;
+					}
+					++instances;
+					for (const Order& c : K) {
+						std::vector<int> pos(n);
+						for (int i = 0; i < n; ++i) {
+							pos[c[i]] = i;
+						}
+						auto from = [&](int p, int x) { return (pos[x] - pos[p] + n) % n; };
+						for (int p = 0; p < n; ++p) {
+							for (int q = 0; q < n; ++q) {
+								if (q == p) {
+									continue;
+								}
+								for (int x = 0; x < n; ++x) {
+									for (int y = 0; y < n; ++y) {
+										if (x == y || x == p || x == q || y == p || y == q) {
+											continue;
+										}
+										bool sx = from(p, x) < from(p, q), sy = from(p, y) < from(p, q);
+										Side s = chordRelation(D, p, q, x, y);
+										if (s != Side::Undecided) {
+											++decided;
+											AssertThat(s == Side::Same, Equals(sx == sy));
+										}
+										Precedence r = chordPrecedence(D, p, q, x, y);
+										if (sx == sy && r != Precedence::Undecided) {
+											++precedences; // along the arc from p: forward on p -> q, backward on q -> p
+											bool xFirst = sx ? from(p, x) < from(p, y) : from(p, x) > from(p, y);
+											AssertThat(r == Precedence::Before, Equals(xFirst));
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			AssertThat(decided, IsGreaterThan(10000));
+			AssertThat(precedences, IsGreaterThan(10000));
+		});
 	});
 });

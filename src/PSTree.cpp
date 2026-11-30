@@ -48,6 +48,59 @@ Side sideRelation(const Matrix& D, int p, int x, int y) {
 	return Side::Undecided;
 }
 
+namespace {
+//! Bottleneck of the matching {ab, ce}, MISSING if an entry is missing.
+Dist bottleneck(const Matrix& D, int a, int b, int c, int e) {
+	return D[a][b] == MISSING || D[c][e] == MISSING ? MISSING : std::max(D[a][b], D[c][e]);
+}
+}
+
+bool bottleneckKalmanson(const Matrix& D, const std::vector<int>& o) {
+	size_t n = o.size();
+	for (size_t a = 0; a < n; ++a) {
+		for (size_t b = a + 1; b < n; ++b) {
+			for (size_t c = b + 1; c < n; ++c) {
+				for (size_t e = c + 1; e < n; ++e) {
+					int i = o[a], j = o[b], k = o[c], l = o[e];
+					Dist cross = bottleneck(D, i, k, j, l);
+					if (cross == MISSING) {
+						continue;
+					}
+					for (Dist other : {bottleneck(D, i, j, k, l), bottleneck(D, i, l, j, k)}) {
+						if (other != MISSING && other > cross) {
+							return false;
+						}
+					}
+				}
+			}
+		}
+	}
+	return true;
+}
+
+Side chordRelation(const Matrix& D, int p, int q, int x, int y) {
+	Dist a = bottleneck(D, p, q, x, y);
+	if (a == MISSING) {
+		return Side::Undecided;
+	}
+	Dist b1 = bottleneck(D, p, x, q, y), b2 = bottleneck(D, p, y, q, x);
+	if ((b1 != MISSING && a < b1) || (b2 != MISSING && a < b2)) {
+		return Side::Same;
+	}
+	if (b1 != MISSING && b2 != MISSING && a > b1 && a > b2) {
+		return Side::Opposite;
+	}
+	return Side::Undecided;
+}
+
+Precedence chordPrecedence(const Matrix& D, int p, int q, int x, int y) {
+	Dist u = bottleneck(D, p, y, x, q), v = bottleneck(D, p, x, y, q);
+	if (u == MISSING || v == MISSING || u == v) {
+		return Precedence::Undecided;
+	}
+	return u > v ? Precedence::Before : Precedence::After;
+}
+
 // --- PSNode ------------------------------------------------------------------
 
 PSNode PSNode::makeLeaf(int x) {
