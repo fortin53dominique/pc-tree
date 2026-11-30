@@ -96,6 +96,17 @@ T.inferLocal();
 std::cout << T.normalize().canonical();  // S{1;{2+},{3+,4+}}: one S-node, two sectors
 ```
 
+Trees are written as words: a leaf by its label (from 1), a P-node in parentheses `(...)`, a C-node
+`C[...]`, an S-node `S{inner;{x+,y-,...},...}`, the signs being the parities within each sector (the
+prefixes `C`, `S`, and a `P` before parentheses, are optional when reading). `canonical()` writes the canonical word, `word(true)` adds the layers (`x+_l`) so that
+the word stands alone, and `parsePSTree(word)` or `parsePSTree(word, D, p)` (layers from the matrix
+and the pivot) reads it back, throwing `std::invalid_argument` on a malformed word:
+
+```c++
+PSNode v = parsePSTree("S{1;{2+},{3+,4+}}", D, 0);  // the S-node above
+std::string w = v.word(true);                      // "S{1;{2+_0},{3+_1,4+_0}}"
+```
+
 `test/pstree.cpp` checks the trees against the Julia prototype (`experiments/pstree*.jl` of the
 robinson repository) on 2400 exported instances (random Robinson and ultrametric) (`test/data/pstree_cases.txt`) and, up to 7
 elements, that every compatible order is an order of the tree; `pstree_bench [instances]

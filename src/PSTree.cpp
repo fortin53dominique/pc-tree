@@ -5,6 +5,8 @@
 #include <pctree/PSTree.h>
 
 #include <algorithm>
+#include <cctype>
+#include <tuple>
 #include <functional>
 #include <istream>
 #include <numeric>
@@ -85,7 +87,7 @@ int PSNode::count(Kind k) const {
 	return c;
 }
 
-std::string PSNode::canonical() const {
+std::string PSNode::word(bool withLayers) const {
 	switch (kind) {
 	case Kind::Leaf:
 		return std::to_string(leaf + 1);
@@ -93,40 +95,198 @@ std::string PSNode::canonical() const {
 		if (children.size() != 2) {
 			std::vector<std::string> a;
 			for (const PSNode& c : children) {
-				a.push_back(c.canonical());
+				a.push_back(c.word(withLayers));
 			}
 			std::string f = join(a);
 			std::reverse(a.begin(), a.end());
-			return "[" + std::min(f, join(a)) + "]";
+			return "C[" + std::min(f, join(a)) + "]";
 		}
 		[[fallthrough]]; // a C-node with two children has the orders of a P-node
 	case Kind::P: {
 		std::vector<std::string> a;
 		for (const PSNode& c : children) {
-			a.push_back(c.canonical());
+			a.push_back(c.word(withLayers));
 		}
 		std::sort(a.begin(), a.end());
 		return "(" + join(a) + ")";
 	}
 	default: {
-		std::map<int, std::vector<std::pair<int, int>>> secs;
+		std::map<int, std::vector<std::tuple<int, int, int>>> secs;
 		for (const Elem& e : elems) {
-			secs[e.sector].emplace_back(e.x, e.side);
+			secs[e.sector].emplace_back(e.x, e.side, e.layer);
 		}
 		std::vector<std::string> strs;
 		for (auto& [i, sec] : secs) {
 			std::sort(sec.begin(), sec.end());
-			int f = sec.front().second;
+			int f = std::get<1>(sec.front());
 			std::vector<std::string> es;
-			for (auto [x, s] : sec) {
-				es.push_back(std::to_string(x + 1) + ((s ^ f) == 0 ? "+" : "-"));
+			for (auto [x, s, l] : sec) {
+				es.push_back(std::to_string(x + 1) + ((s ^ f) == 0 ? "+" : "-")
+						+ (withLayers ? "_" + std::to_string(l) : ""));
 			}
 			strs.push_back("{" + join(es) + "}");
 		}
 		std::sort(strs.begin(), strs.end());
-		return "S{" + children.front().canonical() + ";" + join(strs) + "}";
+		return "S{" + children.front().word(withLayers) + ";" + join(strs) + "}";
 	}
 	}
+}
+
+namespace {
+//! Recursive descent reader of PSTree words.
+class WordReader {
+public:
+	explicit WordReader(const std::string& w) : m_w(w) { }
+
+	PSNode read() {
+		PSNode v = tree();
+		skip();
+		if (m_i != m_w.size()) {
+			fail("end of word expected");
+		}
+		return v;
+	}
+
+private:
+	[[noreturn]] void fail(const std::string& what) const {
+		throw std::invalid_argument("PSTree word, position " + std::to_string(m_i) + ": " + what);
+	}
+	void skip() {
+		while (m_i < m_w.size() && std::isspace(static_cast<unsigned char>(m_w[m_i]))) {
+			++m_i;
+		}
+	}
+	char peek() {
+		skip();
+		return m_i < m_w.size() ? m_w[m_i] : '\0';
+	}
+	void expect(char c) {
+		if (peek() != c) {
+			fail(std::string("'") + c + "' expected");
+		}
+		++m_i;
+	}
+	int number() {
+		skip();
+		size_t j = m_i;
+		while (m_i < m_w.size() && std::isdigit(static_cast<unsigned char>(m_w[m_i]))) {
+			++m_i;
+		}
+		if (j == m_i) {
+			fail("number expected");
+		}
+		return std::stoi(m_w.substr(j, m_i - j));
+	}
+	int label() {
+		int x = number();
+		if (x < 1) {
+			fail("labels start at 1");
+		}
+		if (!m_seen.insert(x).second) {
+			fail("label " + std::to_string(x) + " occurs twice");
+		}
+		return x - 1;
+	}
+	PSNode tree() {
+		char c = peek();
+		if (std::isdigit(static_cast<unsigned char>(c))) {
+			return PSNode::makeLeaf(label());
+		}
+		if (c == 'S' || c == 'C' || c == 'P') { // optional prefixes S{, C[, P(
+			char open = c == 'S' ? '{' : (c == 'C' ? '[' : '(');
+			++m_i;
+			c = peek();
+			if (c != open) {
+				fail(std::string("'") + open + "' expected after " + (open == '{' ? "S" : open == '[' ? "C" : "P"));
+			}
+		}
+		if (c == '(' || c == '[') {
+			++m_i;
+			std::vector<PSNode> ch {tree()};
+			while (peek() == ',') {
+				++m_i;
+				ch.push_back(tree());
+			}
+			expect(c == '(' ? ')' : ']');
+			if (ch.size() == 1) {
+				return ch.front();
+			}
+			return PSNode::make(c == '(' ? PSNode::Kind::P : PSNode::Kind::C, std::move(ch));
+		}
+		if (c == '{') {
+			++m_i;
+			PSNode v;
+			v.kind = PSNode::Kind::S;
+			v.children.push_back(tree());
+			expect(';');
+			int sector = 0;
+			do {
+				if (sector > 0) {
+					++m_i; // ','
+				}
+				expect('{');
+				do {
+					if (peek() == ',') {
+						++m_i;
+					}
+					PSNode::Elem e {label(), sector, 0, 0};
+					char sign = peek();
+					if (sign != '+' && sign != '-') {
+						fail("parity + or - expected");
+					}
+					++m_i;
+					e.side = sign == '+' ? 0 : 1;
+					bool layered = false;
+					if (peek() == '_') {
+						++m_i;
+						e.layer = number();
+						layered = true;
+					}
+					v.elems.push_back(e);
+					m_layered.push_back(layered);
+				} while (peek() == ',');
+				expect('}');
+				++sector;
+			} while (peek() == ',');
+			expect('}');
+			return v;
+		}
+		fail("label, '(', '[' or '{' expected");
+	}
+
+	const std::string& m_w;
+	size_t m_i = 0;
+	std::set<int> m_seen;
+
+public:
+	std::vector<bool> m_layered; //!< for each element read, in order, whether it had a layer
+};
+
+void assignLayers(PSNode& v, const PSTree& T, const std::vector<bool>& layered, size_t& k) {
+	for (PSNode& c : v.children) {
+		assignLayers(c, T, layered, k);
+	}
+	for (auto& e : v.elems) {
+		if (!layered[k++]) {
+			e.layer = T.layer(e.x);
+		}
+	}
+}
+
+}
+
+PSNode parsePSTree(const std::string& word) {
+	WordReader r(word);
+	return r.read();
+}
+
+PSNode parsePSTree(const std::string& word, const Matrix& D, int p) {
+	WordReader r(word);
+	PSNode v = r.read();
+	PSTree T(D, p);
+	size_t k = 0;
+	assignLayers(v, T, r.m_layered, k);
+	return v;
 }
 
 // --- PSTree ------------------------------------------------------------------
