@@ -277,10 +277,31 @@ int PSTree::inferLocal(bool incomplete) {
 					}
 				}
 			} else { // template B
+				// x in B and y outside B with layer(y) < layer(x) are on opposite sides. These
+				// constraints generate the same sectors as the following O(n) ones, with x* of
+				// largest layer in B and y* of smallest layer outside B: since
+				// layer(y*) <= layer(y) < layer(x) <= layer(x*), x is opposite y*, y* opposite
+				// x* and y opposite x*, hence x opposite y.
+				int xs = X.front(), ys = -1;
 				for (int x : X) {
+					if (m_layer[x] > m_layer[xs]) {
+						xs = x;
+					}
+				}
+				for (int y : K) {
+					if (y != m_p && !in[y] && (ys < 0 || m_layer[y] < m_layer[ys])) {
+						ys = y;
+					}
+				}
+				if (ys >= 0) {
 					for (int y : K) {
-						if (y != m_p && !in[y] && m_layer[y] < m_layer[x]) {
-							tie(x, y, 1);
+						if (y != m_p && !in[y] && m_layer[y] < m_layer[xs]) {
+							tie(xs, y, 1);
+						}
+					}
+					for (int x : X) {
+						if (m_layer[x] > m_layer[ys]) {
+							tie(ys, x, 1);
 						}
 					}
 				}

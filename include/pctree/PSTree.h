@@ -110,6 +110,8 @@ public:
 	 * (its maxima lie in the corners farthest from the diagonal), so B is an
 	 * interval of the order restricted to the known entries of row q, which
 	 * contain p; the templates hold with y of known d(q,y) only.
+	 * Each ball costs O(n): template B ties the elements to the extreme layers
+	 * (same sectors as the pairwise constraints), so O(n^3) in all.
 	 * Returns the number of sector merges.
 	 */
 	int inferLocal(bool incomplete = false);
