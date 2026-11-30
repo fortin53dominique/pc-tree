@@ -199,6 +199,14 @@ PC-tree frontier; 6 points add nothing. Only the sides of chords whose closed re
 other elements (O(n^2) candidate arcs) give an exact PC-tree on 70 to 100 % of these instances.
 On a connected level of `kalmansonTree`, these certified arcs could replace those of the chord rule.
 
+**Linear four-point condition R4.** For i < j < k < l in a linear order, m(ij,kl) <= m(ik,jl) <=
+m(il,jk) (two sides, the diagonals, the two other sides); with j = k it is the Robinson condition
+R3, with distinct points it is strictly weaker. `test/linear_four_point.cpp`: the PSTree built from
+the three-point side relations contains only 31 to 36 % of the R4 orders (n = 5 to 8), all the
+Robinson ones; 5-point local consistency on the 12 orders of each quadruple gives exact domains on
+all 764 instances, detects the 400 without an R4 order, and the PQ-tree of the certified intervals
+is exact on the 723 instances whose R4 orders form the frontier of a PQ-tree.
+
 ## Julia interface (`pq_tree`)
 
 The folder [`pq_tree`](./pq_tree) wraps the PC-tree in a Julia module through [CxxWrap.jl](https://github.com/JuliaInterop/CxxWrap.jl):
