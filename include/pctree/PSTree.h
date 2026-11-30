@@ -95,8 +95,8 @@ struct PSNode {
 	/**
 	 * Canonical word, shared with the Julia prototype (labels 1-based): a leaf by
 	 * its label, a P-node in parentheses with its children sorted (a node with two
-	 * children is written as a P-node), a C-node in brackets read in its smaller
-	 * direction, an S-node in curly braces, {inner;{x+,y-,...},...}, its sectors
+	 * children is written as a P-node), a C-node C[...] read in its smaller
+	 * direction, an S-node S{inner;{x+,y-,...},...}, its sectors (in plain braces)
 	 * with their smallest element of parity + and sorted.
 	 */
 	std::string canonical() const { return word(false); }
@@ -110,9 +110,11 @@ struct PSNode {
 
 /**
  * Reads a word of the grammar
- *   tree   ::= label | ( tree , ... , tree ) | [ tree , ... , tree ] | { tree ; sector , ... , sector }
+ *   tree   ::= label | [P] ( tree , ... , tree ) | [C] [ tree , ... , tree ]
+ *            | [S] { tree ; sector , ... , sector }
  *   sector ::= { label sign [ _ layer ] , ... }      sign ::= + | -
- * (labels 1-based, spaces allowed, an optional S before an S-node's brace accepted).
+ * (labels 1-based, spaces allowed; the prefixes P, C and S are optional when
+ * reading, and written as C[ and S{ but not P( ).
  * A P- or C-node with a single child is that child. Every label must occur once.
  * Elements written without a layer get layer 0. Throws std::invalid_argument on a
  * malformed word, with the position.

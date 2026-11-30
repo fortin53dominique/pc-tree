@@ -99,7 +99,7 @@ std::string PSNode::word(bool withLayers) const {
 			}
 			std::string f = join(a);
 			std::reverse(a.begin(), a.end());
-			return "[" + std::min(f, join(a)) + "]";
+			return "C[" + std::min(f, join(a)) + "]";
 		}
 		[[fallthrough]]; // a C-node with two children has the orders of a P-node
 	case Kind::P: {
@@ -127,7 +127,7 @@ std::string PSNode::word(bool withLayers) const {
 			strs.push_back("{" + join(es) + "}");
 		}
 		std::sort(strs.begin(), strs.end());
-		return "{" + children.front().word(withLayers) + ";" + join(strs) + "}";
+		return "S{" + children.front().word(withLayers) + ";" + join(strs) + "}";
 	}
 	}
 }
@@ -192,11 +192,12 @@ private:
 		if (std::isdigit(static_cast<unsigned char>(c))) {
 			return PSNode::makeLeaf(label());
 		}
-		if (c == 'S') {
+		if (c == 'S' || c == 'C' || c == 'P') { // optional prefixes S{, C[, P(
+			char open = c == 'S' ? '{' : (c == 'C' ? '[' : '(');
 			++m_i;
 			c = peek();
-			if (c != '{') {
-				fail("'{' expected after S");
+			if (c != open) {
+				fail(std::string("'") + open + "' expected after " + (open == '{' ? "S" : open == '[' ? "C" : "P"));
 			}
 		}
 		if (c == '(' || c == '[') {
