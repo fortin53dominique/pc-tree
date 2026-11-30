@@ -185,6 +185,20 @@ Kalmanson orders in all 850 instances of 5 to 9 elements (most of them not the f
 PC-tree), and on random matrices it is exact for 200, 182 and 184 instances of 200 at n = 5, 6, 7
 (`test/kalmanson_tree.cpp`).
 
+**Combining the chords.** The chord rule and the precedences of a chord (p, q) only restrict, for
+each quadruple {p, q, x, y}, its crossing matching to the matchings of largest bottleneck; so the
+intersection of all chord S-nodes is exactly the set K of Kalmanson cyclic orders, and the question
+is a polynomial structure. `test/kalmanson_combined.cpp` gives each quadruple the domain of its
+possible crossings and propagates k-point local consistency (k = 5 contains the parity closure of
+a chord); an arc is certified when no matching across it remains possible. On uniform instances
+(values 1 to 4, n = 5 to 8, 1252 instances, 400 without a Kalmanson order) and planted ones (a
+noisy circular order, n = 8 to 10, 203 instances), 5-point consistency leaves every domain equal to
+the crossings realized in K (none wrong, none missing), empties a domain on every instance without
+a Kalmanson order, and the PC-tree of the certified arcs is exact on every instance whose K is a
+PC-tree frontier; 6 points add nothing. Only the sides of chords whose closed relations tie all
+other elements (O(n^2) candidate arcs) give an exact PC-tree on 70 to 100 % of these instances.
+On a connected level of `kalmansonTree`, these certified arcs could replace those of the chord rule.
+
 ## Julia interface (`pq_tree`)
 
 The folder [`pq_tree`](./pq_tree) wraps the PC-tree in a Julia module through [CxxWrap.jl](https://github.com/JuliaInterop/CxxWrap.jl):

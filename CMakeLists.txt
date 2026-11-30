@@ -96,6 +96,9 @@ if(PCTREE_BUILD_TESTS)
     add_executable(kalmanson_tree test/kalmanson_tree.cpp)
     target_link_libraries(kalmanson_tree PRIVATE ${PROJECT_NAME})
 
+    add_executable(kalmanson_combined test/kalmanson_combined.cpp)
+    target_link_libraries(kalmanson_combined PRIVATE ${PROJECT_NAME})
+
     add_test(NAME test_suite COMMAND test_suite)
     add_test(NAME test_pstree COMMAND test_pstree)
     add_test(NAME test-auto COMMAND test-auto)
