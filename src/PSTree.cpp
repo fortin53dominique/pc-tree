@@ -308,8 +308,9 @@ std::vector<std::vector<std::pair<int, int>>> PSTree::sectors() {
 	return secs;
 }
 
-PSNode PSTree::normalize(bool templates, bool blockRows) {
+PSNode PSTree::normalize(bool templates, bool blockRows, bool exclusion) {
 	m_blockRows = blockRows;
+	m_exclusion = exclusion;
 	return buildClusters(PSNode::makeLeaf(m_p), sectors(), templates);
 }
 
@@ -423,7 +424,7 @@ PSNode PSTree::buildCluster(PSNode inner, std::vector<Sector> cl, bool templates
 	v.children.push_back(inner);
 	for (size_t i = 0; i < cl.size(); ++i) {
 		for (auto [x, s] : cl[i]) {
-			v.elems.push_back({x, static_cast<int>(i), s});
+			v.elems.push_back({x, static_cast<int>(i), s, m_layer[x]});
 		}
 	}
 	if (!templates) {
@@ -436,6 +437,9 @@ PSNode PSTree::buildCluster(PSNode inner, std::vector<Sector> cl, bool templates
 		inLv[x] = true;
 	}
 	std::vector<std::vector<int>> sets = ballsOn(Lv);
+	auto consecutive = [&](const std::vector<int>& X) {
+		return (m_exclusion && forcedConsecutive(X, Lv)) || implied(Lv, sets, X);
+	};
 	// N7: a cluster in a single layer whose sectors of several elements are each
 	// on one side and consecutive is a P-node of the inner block, the one-element
 	// sectors and a PQ-subtree per such sector.
@@ -450,7 +454,7 @@ PSNode PSTree::buildCluster(PSNode inner, std::vector<Sector> cl, bool templates
 				sides.insert(s);
 				X.push_back(x);
 			}
-			if (sec.size() > 1 && (sides.size() > 1 || !implied(Lv, sets, X))) {
+			if (sec.size() > 1 && (sides.size() > 1 || !consecutive(X))) {
 				ok = false;
 			}
 		}
@@ -488,7 +492,7 @@ PSNode PSTree::buildCluster(PSNode inner, std::vector<Sector> cl, bool templates
 		int y = cl[i].front().first;
 		std::vector<int> X = I;
 		X.push_back(y);
-		if (implied(Lv, sets, X)) {
+		if (consecutive(X)) {
 			PSNode joined = PSNode::make(K::P, {inner, PSNode::makeLeaf(y)});
 			return buildClusters(std::move(joined), rest(i), templates);
 		}
@@ -501,7 +505,7 @@ PSNode PSTree::buildCluster(PSNode inner, std::vector<Sector> cl, bool templates
 				X.push_back(x);
 			}
 		}
-		if (implied(Lv, sets, X)) {
+		if (consecutive(X)) {
 			return PSNode::make(K::P, {buildClusters(inner, rest(i), templates), PSNode::makeLeaf(y)});
 		}
 	}
@@ -560,6 +564,46 @@ PSNode PSTree::blockSubtree(const std::vector<int>& X) const {
 	return PSNode::make(
 			root->getNodeType() == PCNodeType::CNode ? PSNode::Kind::C : PSNode::Kind::P,
 			std::move(ch));
+}
+
+bool PSTree::forcedConsecutive(const std::vector<int>& X, const std::vector<int>& L) const {
+	if (X.size() <= 1) {
+		return true;
+	}
+	std::vector<bool> inX(m_n, false);
+	for (int x : X) {
+		inX[x] = true;
+	}
+	auto larger = [](Dist a, Dist ab) { return a != MISSING && a > ab; };
+	for (int y : L) {
+		if (inX[y]) {
+			continue;
+		}
+		// union-find on X: a and b joined when y cannot lie between them
+		std::vector<int> parent(X.size());
+		std::iota(parent.begin(), parent.end(), 0);
+		std::function<int(int)> root = [&](int i) {
+			return parent[i] == i ? i : parent[i] = root(parent[i]);
+		};
+		size_t comps = X.size();
+		for (size_t i = 0; i < X.size() && comps > 1; ++i) {
+			for (size_t j = i + 1; j < X.size() && comps > 1; ++j) {
+				Dist ab = m_D[X[i]][X[j]];
+				if (ab == MISSING || !(larger(m_D[X[i]][y], ab) || larger(m_D[X[j]][y], ab))) {
+					continue;
+				}
+				int ri = root(static_cast<int>(i)), rj = root(static_cast<int>(j));
+				if (ri != rj) {
+					parent[ri] = rj;
+					--comps;
+				}
+			}
+		}
+		if (comps > 1) {
+			return false;
+		}
+	}
+	return true;
 }
 
 bool PSTree::implied(const std::vector<int>& leaves, const std::vector<std::vector<int>>& sets,
@@ -650,7 +694,7 @@ bool PSTree::admits(const PSNode& root, const std::vector<int>& order) const {
 					return false;
 				}
 				(side == 0 ? right : left)
-						.emplace_back(side == 0 ? pos[e.x] - hi : lo - pos[e.x], m_layer[e.x]);
+						.emplace_back(side == 0 ? pos[e.x] - hi : lo - pos[e.x], e.layer);
 			}
 			for (auto* sd : {&left, &right}) {
 				std::sort(sd->begin(), sd->end());
@@ -664,6 +708,79 @@ bool PSTree::admits(const PSNode& root, const std::vector<int>& order) const {
 		return true;
 	};
 	return check(root);
+}
+
+int sElements(const PSNode& v) {
+	int c = v.kind == PSNode::Kind::S ? static_cast<int>(v.elems.size()) : 0;
+	for (const PSNode& ch : v.children) {
+		c += sElements(ch);
+	}
+	return c;
+}
+
+namespace {
+PSNode relabel(const PSNode& v, const std::vector<int>& lab) {
+	PSNode w = v;
+	if (w.kind == PSNode::Kind::Leaf) {
+		w.leaf = lab[w.leaf];
+	}
+	for (PSNode& c : w.children) {
+		c = relabel(c, lab);
+	}
+	for (auto& e : w.elems) {
+		e.x = lab[e.x];
+	}
+	return w;
+}
+}
+
+PSNode recurse(const Matrix& D, int p, const PSNode& v, RecursivePivot pivot, int depth) {
+	PSNode w = v;
+	for (PSNode& c : w.children) {
+		c = recurse(D, p, c, pivot, depth);
+	}
+	if (w.kind != PSNode::Kind::S || depth <= 0) {
+		return w;
+	}
+	std::vector<int> L = w.leaves();
+	std::sort(L.begin(), L.end());
+	int best = -1;
+	Dist bestMax = -1;
+	for (int q : L) {
+		if (q == p || std::any_of(L.begin(), L.end(), [&](int z) { return D[q][z] == MISSING; })) {
+			continue;
+		}
+		Dist mx = 0;
+		for (int z : L) {
+			mx = std::max(mx, D[q][z]);
+		}
+		if (best < 0 || (pivot == RecursivePivot::Corner && mx > bestMax)) {
+			best = q;
+			bestMax = mx;
+		}
+		if (pivot == RecursivePivot::Complete) {
+			break;
+		}
+	}
+	if (best < 0) {
+		return w;
+	}
+	size_t m = L.size();
+	Matrix sub(m, std::vector<Dist>(m));
+	int pl = 0;
+	for (size_t i = 0; i < m; ++i) {
+		if (L[i] == best) {
+			pl = static_cast<int>(i);
+		}
+		for (size_t j = 0; j < m; ++j) {
+			sub[i][j] = D[L[i]][L[j]];
+		}
+	}
+	PSTree T(sub, pl);
+	T.insertAllRows();
+	T.inferLocal(true);
+	PSNode u = recurse(sub, pl, T.normalize(true, true), pivot, depth - 1);
+	return sElements(u) < sElements(w) ? relabel(u, L) : w;
 }
 
 bool readMatrix(std::istream& is, Matrix& D, int& p) {

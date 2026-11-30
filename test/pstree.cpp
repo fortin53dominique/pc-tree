@@ -225,6 +225,10 @@ go_bandit([]() {
 				T2.insertAllRows();
 				T2.inferLocal(true);
 				PSNode v2 = T2.normalize(true, true);
+				PSNode v3 = recurse(D, p, v2, RecursivePivot::Complete);
+				PSNode v4 = recurse(D, p, v2, RecursivePivot::Corner);
+				AssertThat(sElements(v3), IsLessThanOrEqualTo(sElements(v2)));
+				PSNode v5 = T2.normalize(true, true, true);
 				AssertThat(T2.contradiction(), IsFalse());
 				snodes += v.count(PSNode::Kind::S) > 0;
 				++cases;
@@ -243,6 +247,9 @@ go_bandit([]() {
 						AssertThat(T.admits(v, o), Equals(F.count(o) == 1));
 						if (compatible(o, D)) { // corner lemma: incomplete rows, rows known on the blocks
 							AssertThat(T2.admits(v2, o), IsTrue());
+							AssertThat(T2.admits(v3, o), IsTrue()); // recursive PSTrees
+							AssertThat(T2.admits(v4, o), IsTrue());
+							AssertThat(T2.admits(v5, o), IsTrue()); // exclusion certificates
 						}
 					} while (std::next_permutation(o.begin(), o.end()));
 					++checked;

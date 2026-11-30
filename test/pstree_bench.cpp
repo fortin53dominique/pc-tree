@@ -14,6 +14,8 @@
  * Usage: pstree_bench [instances per size, default 5] [random|plateau|ultrametric|all, default all]
  *                     [complete|incomplete, default complete: rows used by inferLocal and,
  *                      for incomplete, the rows known on each S-node by normalize]
+ *                     [none|complete|corner, default none: pivot of the recursive PSTrees]
+ *                     [exclusion: N5-N7 also accept the sets certified by forcedConsecutive]
  */
 #include <pctree/PSTree.h>
 
@@ -101,6 +103,8 @@ int main(int argc, char* argv[]) {
 	int reps = argc > 1 ? std::atoi(argv[1]) : 5;
 	std::string which = argc > 2 ? argv[2] : "all";
 	bool incomplete = argc > 3 && std::string(argv[3]) == "incomplete";
+	std::string rec = argc > 4 ? argv[4] : "none";
+	bool exclusion = argc > 5 && std::string(argv[5]) == "exclusion";
 	std::mt19937 rng(34);
 	std::cout << "generator      n  missing |   ms/inst  sectors  S-nodes  S-elems  P-nodes  C-nodes  admitted\n";
 	for (std::string kind : {"random", "plateau", "ultrametric"}) {
@@ -108,7 +112,7 @@ int main(int argc, char* argv[]) {
 			continue;
 		}
 		for (int n : {20, 50, 100, 200}) {
-			for (double rate : {0.0, 0.1, 0.3, 0.5}) {
+			for (double rate : {0.0, 0.05, 0.1, 0.3, 0.5}) {
 				double ms = 0, secs = 0, S = 0, SE = 0, P = 0, C = 0;
 				int admitted = 0;
 				for (int r = 0; r < reps; ++r) {
@@ -128,7 +132,11 @@ int main(int argc, char* argv[]) {
 					PSTree T(D, p);
 					T.insertAllRows();
 					T.inferLocal(incomplete);
-					PSNode v = T.normalize(true, incomplete);
+					PSNode v = T.normalize(true, incomplete, exclusion);
+					if (rec != "none") {
+						v = recurse(D, p, v,
+								rec == "corner" ? RecursivePivot::Corner : RecursivePivot::Complete);
+					}
 					auto t1 = std::chrono::steady_clock::now();
 					ms += std::chrono::duration<double, std::milli>(t1 - t0).count();
 					secs += T.sectors().size();
